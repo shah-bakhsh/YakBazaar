@@ -3,3 +3,6 @@ analyzer:
   errors:
     invalid_assignment: error
     missing_required_argument: error
+    deprecated_member_use: ignore
+    curly_braces_in_flow_control_structures: ignore
+    use_null_aware_elements: ignore
