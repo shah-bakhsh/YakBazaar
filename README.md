@@ -24,7 +24,7 @@ Required: Flutter 3.50+ / Dart 3.14+, Android Studio/SDK for Android, and Supaba
 The repository stores all application code and database SQL. Run this once to generate standard Flutter Android/Linux/Web platform runners locally:
 
 ```bash
-git clone https://github.com/shah-bakhsh/YakBazaar.git
+git clone --branch feat/flutter-business-starter https://github.com/shah-bakhsh/YakBazaar.git
 cd YakBazaar
 bash tool/bootstrap.sh
 ```
