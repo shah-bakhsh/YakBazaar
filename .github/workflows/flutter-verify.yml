@@ -1,0 +1,26 @@
+name: Flutter verification
+on:
+  push:
+    branches: [feat/flutter-business-starter]
+  pull_request:
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create native project scaffolding
+        run: flutter create --platforms=android,linux,web --org com.yakbazaar --project-name yakbazaar .
+      - name: Fetch dependencies
+        run: flutter pub get
+      - name: Analyze Dart
+        run: flutter analyze
+      - name: Unit tests
+        run: flutter test
+      - name: Android debug build
+        run: flutter build apk --debug --dart-define=SUPABASE_URL=https://example.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_placeholder
