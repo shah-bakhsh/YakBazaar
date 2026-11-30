@@ -4,7 +4,7 @@
 
 **Architecture:** Flutter screens delegate to `BazaarData`, which uses the Supabase Flutter SDK. Private rows use owner-scoped RLS. PostgreSQL `record_sale` records sale, stock deduction and credit charge atomically.
 
-**Tech Stack:** Flutter, Dart 3, Supabase Flutter 3, PostgreSQL, Supabase Authentication.
+**Tech Stack:** Flutter, Dart 3, Supabase Flutter 2.18.3, PostgreSQL, Supabase Authentication.
 
 **Spec:** `docs/product-spec.md`
 
