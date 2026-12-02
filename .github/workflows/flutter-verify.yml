@@ -24,5 +24,17 @@ jobs:
         run: flutter analyze
       - name: Unit tests
         run: flutter test
+      - name: Check deployed public marketplace endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            -H "apikey: sb_publishable_mVNdq3R30INDfruzuhWDTg_buL6ITDO" \
+            "https://rixlmcnthqveeoccmfry.supabase.co/rest/v1/market_listings?select=id&limit=1"
       - name: Android debug build
-        run: flutter build apk --debug --dart-define=SUPABASE_URL=https://example.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_placeholder
+        run: flutter build apk --debug
+      - name: Attach installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yakbazaar-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
