@@ -31,29 +31,34 @@ bash tool/bootstrap.sh
 
 `flutter create .` generates standard platform directories; it does not delete existing `lib/` source files. Verify the diff before committing generated native files. If you already have a Flutter project initialized from this repository, skip bootstrap.
 
-## 2 — Connect a NEW YakBazaar Supabase project
+## 2 — Dedicated YakBazaar Supabase is configured
 
-1. Create a dedicated Supabase project in your chosen organization (do **not** reuse your Zentry or CareerOS production databases).
-2. In Supabase **SQL Editor**, run `supabase/migrations/001_yakbazaar_initial.sql` **once** on this new project. It creates tables, RLS policies, and the transactional `record_sale` function. For a managed migration workflow use the Supabase CLI to create and apply a named migration instead.
-3. In Supabase **Authentication → Providers**, enable Email; configure email confirmation and redirect URLs for your app.
-4. Obtain **Project URL** and **publishable key** (never embed a secret/service role key in Flutter).
-5. Create an untracked `.env.local` in the repository root:
+The standalone **yakbazaar** Supabase project in Mumbai is active. Its initial database schema and a marketplace read-policy fix have already been applied. **Do not rerun the initial migration in this existing project.** SQL for future environment setup is in `supabase/migrations/`.
 
-```text
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
-```
+- Project dashboard: https://supabase.com/dashboard/project/rixlmcnthqveeoccmfry
+- API URL: `https://rixlmcnthqveeoccmfry.supabase.co`
+- All seven tables use row-level security, with customer and accounting records private to shop owners.
+- Public visitors can read only published marketplace listings.
+- The Flutter client uses the project's public **publishable** API key by default, never a secret/service-role key.
+- Supabase Email/Password sign-in is included in the app. Check **Authentication → Providers → Email** and the project's email confirmation and delivery settings in Supabase Dashboard. Those provider settings are not changed by the repository.
 
-6. Launch the app with these settings:
+**Run without editing any keys:**
 
 ```bash
 flutter pub get
-flutter run -d linux --dart-define-from-file=.env.local
-flutter devices
-flutter run -d YOUR_ANDROID_DEVICE_ID --dart-define-from-file=.env.local
+flutter run -d linux
+# Or use: flutter run -d YOUR_ANDROID_DEVICE_ID
 ```
 
-The app intentionally shows a setup screen until both fields are supplied.
+For a different Supabase project, override the defaults:
+
+```bash
+flutter run -d linux \
+  --dart-define=SUPABASE_URL=https://YOUR_OTHER_PROJECT.supabase.co \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_OTHER_KEY
+```
+
+GitHub Actions runs analysis, tests, a public Supabase API smoke test, and an Android debug build. Passing runs upload an `yakbazaar-android-debug` APK artifact. This is **not** a signed Play Store build or proof of tested authentication/sales flows.
 
 ## 3 — Demonstrate a complete sale
 
@@ -69,7 +74,7 @@ The app intentionally shows a setup screen until both fields are supplied.
 ```bash
 flutter analyze
 flutter test
-flutter build apk --debug --dart-define-from-file=.env.local
+flutter build apk --debug
 ```
 
 Verify in Supabase Table Editor that changes are actually persisted and RLS prevents one shop owner from reading or changing another owner's products, sales, and credit ledger. Run security advisors after deploying the schema.
