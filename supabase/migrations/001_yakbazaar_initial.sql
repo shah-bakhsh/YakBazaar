@@ -153,8 +153,10 @@ create policy listings_insert on public.market_listings for insert to authentica
     and (product_id is null or exists (select 1 from public.products p where p.id = product_id and p.business_id = business_id)));
 create policy listings_update on public.market_listings for update to authenticated
   using (exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = (select auth.uid())))
-  with check (exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = (select auth.uid())))
-    and (product_id is null or exists (select 1 from public.products p where p.id = product_id and p.business_id = business_id)));
+  with check (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = (select auth.uid()))
+    and (product_id is null or exists (select 1 from public.products p where p.id = product_id and p.business_id = business_id))
+  );
 
 -- Only a transactional database RPC may create sales and decrement stock.
 -- SECURITY INVOKER retains RLS enforcement for the currently authenticated owner.
