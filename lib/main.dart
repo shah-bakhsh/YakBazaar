@@ -8,8 +8,15 @@ import 'src/business_screens.dart';
 import 'src/data.dart';
 import 'src/screens.dart';
 
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+// Publishable client settings are safe in source. Override with --dart-define.
+const supabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://rixlmcnthqveeoccmfry.supabase.co',
+);
+const supabaseKey = String.fromEnvironment(
+  'SUPABASE_PUBLISHABLE_KEY',
+  defaultValue: 'sb_publishable_mVNdq3R30INDfruzuhWDTg_buL6ITDO',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
