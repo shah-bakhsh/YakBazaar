@@ -39,6 +39,7 @@ The standalone **yakbazaar** Supabase project in Mumbai is active. Its initial d
 - API URL: `https://rixlmcnthqveeoccmfry.supabase.co`
 - All seven tables use row-level security, with customer and accounting records private to shop owners.
 - Public visitors can read only published marketplace listings.
+- Anonymous API roles have **no SELECT/INSERT grants** on private business tables and **no INSERT grant** on public listings. The sales RPC is not executable by anonymous visitors.
 - The Flutter client uses the project's public **publishable** API key by default, never a secret/service-role key.
 - Supabase Email/Password sign-in is included in the app. Check **Authentication → Providers → Email** and the project's email confirmation and delivery settings in Supabase Dashboard. Those provider settings are not changed by the repository.
 
