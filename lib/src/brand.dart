@@ -1,30 +1,30 @@
 import 'package:flutter/material.dart';
 
 class Palette {
-  static const orange = Color(0xFFF36B37);
-  static const red = Color(0xFFD94440);
-  static const ink = Color(0xFF1D2433);
-  static const muted = Color(0xFF738094);
-  static const paper = Color(0xFFFFFAF6);
-  static const border = Color(0xFFE8E6E1);
-  static const green = Color(0xFF147B52);
+  static const orange = Color(0xFFFF7A00);
+  static const red = Color(0xFF8B1E2D);
+  static const ink = Color(0xFF19372E);
+  static const muted = Color(0xFF52655D);
+  static const paper = Color(0xFFF5E9D9);
+  static const border = Color(0xFFDBE3DC);
+  static const green = Color(0xFF0B5D47);
 }
 
 ThemeData yakTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: Palette.orange,
-    primary: const Color(0xFFB83A15),
-    secondary: Palette.red,
+    seedColor: Palette.green,
+    primary: Palette.green,
+    secondary: Palette.orange,
     surface: Colors.white,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: Palette.paper,
+    scaffoldBackgroundColor: const Color(0xFFFCFAF7),
     fontFamily: 'Roboto',
     appBarTheme: const AppBarTheme(
       centerTitle: false,
-      backgroundColor: Palette.paper,
+      backgroundColor: Colors.white,
       foregroundColor: Palette.ink,
       scrolledUnderElevation: 0,
     ),
@@ -38,13 +38,32 @@ ThemeData yakTheme() {
         borderRadius: BorderRadius.circular(16),
       ),
     ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      indicatorColor: Color(0xFFDFEFE8),
+      height: 74,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: Palette.green,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      ),
+    ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: Palette.ink,
+        backgroundColor: Palette.green,
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 22),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 22),
+        minimumSize: const Size(0, 52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Palette.ink,
+      contentTextStyle: TextStyle(color: Colors.white),
+      behavior: SnackBarBehavior.floating,
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -57,52 +76,28 @@ ThemeData yakTheme() {
   );
 }
 
+/// Uses the original YakBazaar logo supplied in the brand presentation.
+/// Do not redraw or distort the artwork.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 50});
+
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Palette.orange, Palette.red]),
-        borderRadius: BorderRadius.circular(size * 0.31),
-      ),
-      child: CustomPaint(painter: _BazaarMarkPainter()),
-    );
-  }
-}
-
-class _BazaarMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .07
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final w = size.width;
-    final h = size.height;
-    final roof = Path()
-      ..moveTo(w * .22, h * .40)
-      ..lineTo(w * .50, h * .19)
-      ..lineTo(w * .78, h * .40);
-    canvas.drawPath(roof, p);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * .27, h * .42, w * .46, h * .36),
-        Radius.circular(w * .055),
-      ),
-      p,
-    );
-    canvas.drawLine(Offset(w * .49, h * .59), Offset(w * .49, h * .78), p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          'assets/branding/yakbazaar_official.webp',
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'YakBazaar official logo',
+          errorBuilder: (context, error, stackTrace) => const Icon(
+            Icons.storefront_outlined,
+            color: Palette.green,
+          ),
+        ),
+      );
 }
 
 class SectionHeading extends StatelessWidget {
