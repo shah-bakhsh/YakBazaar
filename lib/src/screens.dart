@@ -240,9 +240,13 @@ class _CreateShopScreenState extends State<CreateShopScreen> {
     try {
       await widget.repo.createBusiness(name: name.text,
         city: city.text, phone: phone.text);
+      if (!mounted) return;
       widget.onCreated();
-    } catch (e) {
-      if (mounted) toast(context, 'Could not create shop: $e');
+    } catch (error) {
+      debugPrint('Could not open YakBazaar workspace: $error');
+      if (mounted) {
+        toast(context, 'Could not open your shop. Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -280,7 +284,7 @@ class _CreateShopScreenState extends State<CreateShopScreen> {
           const SizedBox(height: 26),
           SizedBox(width: double.infinity, child: ElevatedButton(
             onPressed: saving ? null : save,
-            child: Text(saving ? 'Creating...' : 'Open my business workspace'))),
+            child: Text(saving ? 'Opening workspace...' : 'Open my business workspace'))),
         ])),
       ),
     ))),
