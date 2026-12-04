@@ -1,0 +1,42 @@
+name: Flutter verification
+on:
+  push:
+    branches: [feat/flutter-business-starter]
+  pull_request:
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create native project scaffolding
+        run: flutter create --platforms=android,linux,web --org com.yakbazaar --project-name yakbazaar .
+      - name: Remove generated example test
+        run: rm -f test/widget_test.dart
+      - name: Fetch dependencies
+        run: flutter pub get
+      - name: Analyze Dart
+        run: flutter analyze
+      - name: Unit tests
+        run: flutter test
+      - name: Flutter web production build
+        run: flutter build web --release
+      - name: Check deployed public marketplace endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            -H "apikey: sb_publishable_mVNdq3R30INDfruzuhWDTg_buL6ITDO" \
+            "https://rixlmcnthqveeoccmfry.supabase.co/rest/v1/market_listings?select=id&limit=1"
+      - name: Android debug build
+        run: flutter build apk --debug
+      - name: Attach installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yakbazaar-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
