@@ -1,12 +1,12 @@
 # YakBazaar Business
 
-**An early-access Flutter + Dart business app for local merchants.** Built with an orange-to-red YakBazaar brand, Supabase Authentication, PostgreSQL, row-level security, and transactional sales.
+**An early-access Flutter + Dart business app for local merchants.** Built with the official YakBazaar green/orange identity, Supabase Authentication, PostgreSQL, row-level security, and transactional sales.
 
 > **Status:** First implementation / starter release, **not production certified**. Real end-to-end testing, app signing, backup/recovery, accounting reconciliation, and business-user pilots are required before public release. No real LLM service is connected; Smart Insights contains explainable rules.
 
 ## Included screens
 
-- Welcome/landing and email sign-in/sign-up (email confirmation supported)
+- Official-logo landing, email sign-in/sign-up, and public marketplace browsing for guests (email confirmation supported)
 - One-shop onboarding (name, city, contact number)
 - Dashboard with today's sales, product count, low-stock alerts, credit balance, latest sales
 - Product search, add/edit, category, SKU, selling price, cost, on-hand stock, low-stock threshold, archive
@@ -15,7 +15,7 @@
 - Reports with sales totals, cash totals, stock-cost value, top-selling products
 - Explainable inventory alerts (not fake AI)
 - Publish products into a separate public discovery catalogue; browse published listings
-- Shop settings, sign-out, loading/empty/error states, adaptive scroll layouts
+- Shop settings, sign-out, loading/empty/error states, adaptive mobile bottom tabs and desktop navigation rail
 
 ## 1 — Prepare Ubuntu
 
@@ -92,9 +92,15 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
 
-## Branding
+## Official branding and HCI
 
-Orange `#F36B37`, red `#D94440`, ink `#1D2433`, ivory `#FFFAF6`. The in-app logo is a scalable `CustomPainter` storefront mark rather than a bitmap asset.
+- **Yak Green:** `#0B5D47` primary; **Yak Orange:** `#FF7A00` secondary; **Baloch Red:** `#8B1E2D` cultural accent; **Sandy Beige:** `#F5E9D9`; **Cloud White:** `#FFFFFF`.
+- Official original YakBazaar logo asset recovered from the competition presentation: `assets/branding/yakbazaar_official.webp`. Do not redraw the mark. This asset has its original light background, so it is not described as a transparent icon.
+- Tagline: **Every Shop Digital. Every Customer Connected.**
+- Material 3 with visible input labels, readable text, clear feedback, safe archive confirmation, and ≥48px primary buttons.
+- Merchants use mobile bottom navigation or a desktop navigation rail. Public visitors can browse *published listings* without registering; protected business data still requires an authorized account.
+- Additional product-detail, reservation, multi-role staff, model-backed AI, and accessibility testing are staged later; do not describe them as working yet.
+- Upgrade plan: `docs/superpowers/plans/2026-12-04-yakbazaar-hci-upgrade.md`.
 
 ## Roadmap
 
