@@ -1,0 +1,60 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yakbazaar/src/brand.dart';
+import 'package:yakbazaar/src/adaptive_navigation.dart';
+
+void main() {
+  test('official colors match YakBazaar brand identity', () {
+    expect(Palette.green, const Color(0xFF0B5D47));
+    expect(Palette.orange, const Color(0xFFFF7A00));
+    expect(Palette.red, const Color(0xFF8B1E2D));
+    expect(Palette.paper, const Color(0xFFF5E9D9));
+  });
+
+  testWidgets('brand mark uses the supplied artwork asset', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: Center(child: BrandMark(size: 72))),
+    ));
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('small screens use labeled bottom navigation', (tester) async {
+    tester.view.physicalSize = const Size(400, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: AdaptiveBusinessNavigation(
+        selectedIndex: 0,
+        onDestinationSelected: (_) {},
+        child: const Text('Dashboard content'),
+      ),
+    )));
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('Dashboard content'), findsOneWidget);
+  });
+
+  testWidgets('desktop screens use a labeled navigation rail', (tester) async {
+    tester.view.physicalSize = const Size(1300, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var tab = -1;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: AdaptiveBusinessNavigation(
+        selectedIndex: 0,
+        onDestinationSelected: (value) => tab = value,
+        child: const Text('Dashboard content'),
+      ),
+    )));
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.text('Products').first);
+    expect(tab, 1);
+  });
+}
