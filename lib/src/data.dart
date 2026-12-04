@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'business_onboarding.dart';
+
 class BazaarData {
   BazaarData(this.db);
   final SupabaseClient db;
@@ -19,13 +21,19 @@ class BazaarData {
   Future<Map<String, dynamic>> createBusiness({
     required String name, required String city, String? phone,
   }) async {
-    final result = await db.from('businesses').insert({
-      'owner_id': userId,
-      'name': name.trim(),
-      'city': city.trim(),
-      'phone': phone?.trim(),
-    }).select().single();
-    return result;
+    // A shop may already have been created by an earlier submit,
+    // another browser tab, or a successful request whose UI was not refreshed.
+    return openOrCreateShop<Map<String, dynamic>>(
+      findExisting: myBusiness,
+      createNew: () async => await db.from('businesses').insert({
+        'owner_id': userId,
+        'name': name.trim(),
+        'city': city.trim(),
+        'phone': phone?.trim(),
+      }).select().single(),
+      isDuplicate: (error) =>
+          error is PostgrestException && error.code == '23505',
+    );
   }
 
   Future<void> updateBusiness(String businessId, {
