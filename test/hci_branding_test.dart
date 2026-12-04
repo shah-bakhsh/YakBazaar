@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yakbazaar/src/brand.dart';
 import 'package:yakbazaar/src/adaptive_navigation.dart';
+import 'package:yakbazaar/src/screens.dart';
 
 void main() {
   test('official colors match YakBazaar brand identity', () {
@@ -16,6 +17,19 @@ void main() {
       home: Scaffold(body: Center(child: BrandMark(size: 72))),
     ));
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('welcome explains the product and exposes guest browsing', (tester) async {
+    tester.view.physicalSize = const Size(390, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
+
+    expect(find.text('Every Shop Digital. Every Customer Connected.'), findsOneWidget);
+    expect(find.text('Browse public marketplace'), findsOneWidget);
+    expect(find.text('Create my shop'), findsOneWidget);
   });
 
   testWidgets('small screens use labeled bottom navigation', (tester) async {
