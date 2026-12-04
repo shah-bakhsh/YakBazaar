@@ -51,6 +51,22 @@ ThemeData yakTheme() {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       ),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Palette.green,
+        minimumSize: const Size(0, 52),
+        side: const BorderSide(color: Palette.green),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: Palette.green,
+        minimumSize: const Size(0, 48),
+      ),
+    ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: Palette.green,
