@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'adaptive_navigation.dart';
 import 'brand.dart';
 import 'data.dart';
 import 'rules.dart';
@@ -50,17 +51,10 @@ class _BusinessShellState extends State<BusinessShell> {
         ])),
       ]), actions: [IconButton(
         tooltip: 'Refresh data', icon: const Icon(Icons.refresh), onPressed: refresh)]),
-      body: pages[tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab, onDestinationSelected: navigate,
-        height: 72,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.grid_view_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Products'),
-          NavigationDestination(icon: Icon(Icons.point_of_sale_rounded), label: 'Sales'),
-          NavigationDestination(icon: Icon(Icons.people_outline_rounded), label: 'Customers'),
-          NavigationDestination(icon: Icon(Icons.apps_rounded), label: 'More'),
-        ],
+      body: AdaptiveBusinessNavigation(
+        selectedIndex: tab,
+        onDestinationSelected: navigate,
+        child: pages[tab],
       ),
     );
   }
@@ -201,7 +195,8 @@ class QuickAction extends StatelessWidget {
 
 Widget _futureState(AsyncSnapshot<dynamic> snapshot, {required VoidCallback retry}) {
   if (snapshot.hasError) return EmptyState(title: 'Could not load your data',
-    message: snapshot.error.toString(), icon: Icons.cloud_off_outlined,
+    message: 'Your data could not be loaded. Check your connection and try again.',
+    icon: Icons.cloud_off_outlined,
     action: ElevatedButton(onPressed: retry, child: const Text('Try again')));
   return const Center(child: CircularProgressIndicator());
 }
@@ -279,8 +274,32 @@ class _ProductsPageState extends State<ProductsPage> {
                       await widget.repo.publishProduct(widget.business, p);
                       if (context.mounted) toast(context, 'Published to YakBazaar Market');
                     } else if (choice == 'archive') {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Archive this product?'),
+                          content: Text(
+                            '${p['name']} will disappear from active inventory and '
+                            'from its public listing. Previous sales are kept.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialogContext, false),
+                              child: const Text('Keep product'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(dialogContext, true),
+                              child: const Text('Archive'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed != true) return;
                       await widget.repo.archiveProduct(id, p['id'].toString());
-                      if (mounted) refresh();
+                      if (mounted) {
+                        refresh();
+                        toast(context, 'Product archived. Previous sales are preserved.');
+                      }
                     }
                   } catch (error) {
                     if (context.mounted) toast(context, 'Action failed: $error');
