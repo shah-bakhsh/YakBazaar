@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yakbazaar/src/brand.dart';
 import 'package:yakbazaar/src/adaptive_navigation.dart';
 import 'package:yakbazaar/src/screens.dart';
+import 'package:yakbazaar/src/business_screens.dart';
 
 void main() {
   test('official colors match YakBazaar brand identity', () {
@@ -30,6 +31,29 @@ void main() {
     expect(find.text('Every Shop Digital. Every Customer Connected.'), findsOneWidget);
     expect(find.text('Browse public marketplace'), findsOneWidget);
     expect(find.text('Create my shop'), findsOneWidget);
+  });
+
+  testWidgets('public product detail shows verified fields without fake checkout', (tester) async {
+    tester.view.physicalSize = const Size(390, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: PublicListingDetailsScreen(listing: {
+        'name': 'Headphones',
+        'shop_name': 'UoT Electronics',
+        'city': 'Turbat',
+        'price': 2500,
+      }),
+    ));
+
+    expect(find.text('Headphones'), findsOneWidget);
+    expect(find.text('UoT Electronics'), findsOneWidget);
+    expect(find.text('Turbat'), findsOneWidget);
+    expect(find.text('Rs 2500.00'), findsOneWidget);
+    expect(find.textContaining('Availability is not confirmed'), findsOneWidget);
+    expect(find.text('Buy now'), findsNothing);
   });
 
   testWidgets('small screens use labeled bottom navigation', (tester) async {
