@@ -24,6 +24,8 @@ jobs:
         run: flutter analyze
       - name: Unit tests
         run: flutter test
+      - name: Flutter web production build
+        run: flutter build web --release
       - name: Check deployed public marketplace endpoint
         run: |
           curl --fail --silent --show-error --max-time 20 \
