@@ -1013,17 +1013,90 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           return ListView.builder(itemCount: listings.length, itemBuilder: (context, index) {
             final p = listings[index];
             return Card(child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.shopping_bag_outlined)),
-              title: Text(p['name'].toString()),
-              subtitle: Text('${p['shop_name']} · ${p['city']}'),
-              trailing: Text(formatMoney(asMoney(p['price'])),
-                style: const TextStyle(fontWeight: FontWeight.w800)),
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => PublicListingDetailsScreen(listing: p),
+              )),
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFE6F1EB),
+                child: Icon(Icons.shopping_bag_outlined, color: Palette.green)),
+              title: Text(p['name']?.toString() ?? 'Product',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${p['shop_name']} · ${p['city']}',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: Column(mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(formatMoney(asMoney(p['price'])),
+                    style: const TextStyle(fontWeight: FontWeight.w800,
+                      color: Palette.green, fontSize: 13)),
+                  const Icon(Icons.chevron_right, size: 18, color: Palette.muted),
+                ]),
             ));
           });
         })),
       const Text('Product discovery only. Checkout and reservations are not enabled yet.',
         style: TextStyle(color: Palette.muted, fontSize: 12), textAlign: TextAlign.center),
     ])),
+  );
+}
+
+/// Read-only public listing details; data comes exclusively from published records.
+/// Never imply that an unconfirmed listing guarantees stock or enables payment.
+class PublicListingDetailsScreen extends StatelessWidget {
+  const PublicListingDetailsScreen({super.key, required this.listing});
+
+  final Map<String, dynamic> listing;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Product details')),
+    body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: ListView(padding: const EdgeInsets.all(24), children: [
+        const Center(child: BrandMark(size: 86)),
+        const SizedBox(height: 22),
+        const Text('PUBLISHED BY A LOCAL SHOP',
+          style: TextStyle(color: Palette.green, fontWeight: FontWeight.w800,
+            fontSize: 12, letterSpacing: 1.1)),
+        const SizedBox(height: 10),
+        Text(listing['name']?.toString() ?? 'Product',
+          style: const TextStyle(color: Palette.ink, fontSize: 30,
+            fontWeight: FontWeight.w900)),
+        const SizedBox(height: 16),
+        Text(formatMoney(asMoney(listing['price'])),
+          style: const TextStyle(color: Palette.green, fontSize: 27,
+            fontWeight: FontWeight.w900)),
+        const SizedBox(height: 25),
+        Card(child: Padding(padding: const EdgeInsets.all(12),
+          child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.storefront_outlined, color: Palette.green),
+              title: Text(listing['shop_name']?.toString() ?? 'Shop',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text('Seller'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined, color: Palette.green),
+              title: Text(listing['city']?.toString() ?? 'City not specified'),
+              subtitle: const Text('Published location'),
+            ),
+          ]),
+        )),
+        const SizedBox(height: 24),
+        const Card(child: Padding(padding: EdgeInsets.all(18),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.info_outline, color: Palette.green),
+            SizedBox(width: 12),
+            Expanded(child: Text(
+              'Availability is not confirmed by this listing. '
+              'The published price may have changed. '
+              'Reservation and online checkout are not yet supported. ',
+              style: TextStyle(color: Palette.ink, height: 1.5),
+            )),
+          ]),
+        )),
+      ]),
+    ))),
   );
 }
 
