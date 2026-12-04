@@ -296,13 +296,15 @@ class _ProductsPageState extends State<ProductsPage> {
                       );
                       if (confirmed != true) return;
                       await widget.repo.archiveProduct(id, p['id'].toString());
-                      if (mounted) {
+                      if (context.mounted) {
                         refresh();
                         toast(context, 'Product archived. Previous sales are preserved.');
                       }
                     }
                   } catch (error) {
-                    if (context.mounted) toast(context, 'Action failed: $error');
+                    debugPrint('Product action failed: $error');
+                    if (context.mounted) toast(context,
+                      'That action could not be completed. Please try again.');
                   }
                 }, itemBuilder: (_) => const [
                   PopupMenuItem(value: 'edit', child: Text('Edit product')),
