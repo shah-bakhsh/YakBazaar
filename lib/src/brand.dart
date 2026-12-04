@@ -92,10 +92,6 @@ class BrandMark extends StatelessWidget {
           fit: BoxFit.contain,
           filterQuality: FilterQuality.medium,
           semanticLabel: 'YakBazaar official logo',
-          errorBuilder: (context, error, stackTrace) => const Icon(
-            Icons.storefront_outlined,
-            color: Palette.green,
-          ),
         ),
       );
 }
