@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'brand.dart';
+import 'business_screens.dart';
 import 'data.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -27,14 +28,19 @@ class WelcomeScreen extends StatelessWidget {
                     color: Color(0xFFA73D20), fontWeight: FontWeight.w800, fontSize: 11,
                     letterSpacing: 1.2))),
                 const SizedBox(height: 22),
-                const Text('Your shop.\nBetter business.',
+                Text('Your shop.\\nA smarter future.'.replaceAll('\\n', '\n'),
                   style: TextStyle(color: Palette.ink, fontWeight: FontWeight.w900,
-                    fontSize: 47, height: 1.08)),
+                    fontSize: constraints.maxWidth < 440 ? 37 : 47,
+                    height: 1.12)),
                 const SizedBox(height: 19),
-                const Text('Manage your products, sales and customer credit in one '
-                  'simple, beautiful workspace. Spend less time on notebooks and '
-                  'more time growing your shop.',
-                  style: TextStyle(color: Palette.muted, fontSize: 16, height: 1.5)),
+                const Text('Every Shop Digital. Every Customer Connected.',
+                  style: TextStyle(color: Palette.green, fontWeight: FontWeight.w700,
+                    fontSize: 16, height: 1.5)),
+                const SizedBox(height: 12),
+                const Text('Keep products, sales, and customer credit in one '
+                  'straightforward workspace. Customers can browse products '
+                  'that local shops choose to publish.',
+                  style: TextStyle(color: Palette.muted, fontSize: 16, height: 1.55)),
                 const SizedBox(height: 32),
                 _HeroPanel(),
                 const SizedBox(height: 32),
@@ -44,11 +50,21 @@ class WelcomeScreen extends StatelessWidget {
                   icon: const Icon(Icons.arrow_forward),
                   label: const Text('Create my shop'),
                 )),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => MarketplaceScreen(
+                      repo: BazaarData(Supabase.instance.client),
+                    ),
+                  )),
+                  icon: const Icon(Icons.search),
+                  label: const Text('Browse public marketplace'),
+                )),
+                const SizedBox(height: 10),
                 SizedBox(width: double.infinity, child: TextButton(
                   onPressed: () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const AuthScreen(register: false))),
-                  child: const Text('I already have an account · Sign in'),
+                  child: const Text('Already have an account? Sign in'),
                 )),
                 const SizedBox(height: 18),
                 const Center(child: Text('Simple. Secure. Made for merchants.',
@@ -66,14 +82,14 @@ class _HeroPanel extends StatelessWidget {
         padding: const EdgeInsets.all(23),
         decoration: BoxDecoration(
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xFFFB7C43), Color(0xFFD94545)]),
+            colors: [Palette.green, Color(0xFF137A5F)]),
           borderRadius: BorderRadius.circular(28),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Row(children: [Icon(Icons.auto_graph, color: Colors.white, size: 27),
             Spacer(), Icon(Icons.more_horiz, color: Colors.white)]),
           const SizedBox(height: 27),
-          const Text('Everything your shop needs', style: TextStyle(
+          const Text('One workspace for every sale', style: TextStyle(
             color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
           const SizedBox(height: 9),
           const Text('A simple flow from inventory to payment.',
