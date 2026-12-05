@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yakbazaar/src/product_media.dart';
@@ -12,6 +14,17 @@ void main() {
     expect(productPhotoExtension('image/webp'), 'webp');
     expect(productPhotoExtension('image/jpeg'), 'jpg');
     expect(maxProductImageBytes, 4194304);
+  });
+
+  test('product photo upload validates image bytes, not only extensions', () {
+    expect(detectProductPhotoMime(Uint8List.fromList(
+      [0xFF, 0xD8, 0xFF, 0xE0])), 'image/jpeg');
+    expect(detectProductPhotoMime(Uint8List.fromList(
+      [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])), 'image/png');
+    expect(detectProductPhotoMime(Uint8List.fromList(
+      [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0,
+       0x57, 0x45, 0x42, 0x50])), 'image/webp');
+    expect(detectProductPhotoMime(Uint8List.fromList([0, 1, 2, 3])), isNull);
   });
 
   testWidgets('product without a real uploaded image shows honest fallback',
