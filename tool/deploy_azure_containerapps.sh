@@ -57,6 +57,32 @@ az extension add --name containerapp --upgrade --yes
 echo "Registering Azure Container Apps provider..."
 az provider register --namespace Microsoft.App --wait
 
+# 'az containerapp up --source .' builds the Dart Dockerfile in an Azure
+# Container Registry (ACR). Student subscriptions may not have the ACR
+# resource provider registered by default. Register it before ACR creation;
+# provider registration itself creates no registry.
+echo "Checking Azure Container Registry provider registration..."
+acr_state="$(az provider show --namespace Microsoft.ContainerRegistry \
+  --query registrationState -o tsv)"
+if [[ "$acr_state" != "Registered" ]]; then
+  echo "Registering Microsoft.ContainerRegistry (current state: $acr_state)..."
+  if ! az provider register --namespace Microsoft.ContainerRegistry --wait; then
+    echo "Azure refused Container Registry provider registration."
+    echo "This may require subscription Owner/Contributor rights, or"
+    echo "Microsoft support if Azure for Students restricts this service."
+    echo "No Docker build or Container App was attempted by this invocation."
+    exit 1
+  fi
+fi
+acr_state="$(az provider show --namespace Microsoft.ContainerRegistry \
+  --query registrationState -o tsv)"
+if [[ "$acr_state" != "Registered" ]]; then
+  echo "Container Registry provider state is still: $acr_state."
+  echo "The Azure container build must wait until it is Registered."
+  exit 1
+fi
+echo "Container Registry provider is Registered."
+
 # The Azure for Students subscription may restrict Log Analytics locations.
 # Creating an environment without Log Analytics avoids the *automatic* workspace
 # creation that the default 'az containerapp up' command tries first.
