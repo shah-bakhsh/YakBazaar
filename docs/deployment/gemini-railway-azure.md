@@ -65,6 +65,46 @@ just by committing this guide.
 **Do not** publish a provider key or bearer token when reporting deployment
 problems. Use sanitized server logs and health status only.
 
+## Safest Azure for Students workflow (new)
+
+The repo now includes `tool/deploy_azure_containerapps.sh`. On the
+**user's Ubuntu machine** (which has their Azure login):
+
+```bash
+cd ~/AppDevelopment/FlutterApps/YakBazaar
+git fetch origin
+git switch feat/gemini-railway-deploy
+git pull --ff-only origin feat/gemini-railway-deploy
+az login
+bash tool/deploy_azure_containerapps.sh         # dry-run; creates nothing
+bash tool/deploy_azure_containerapps.sh --apply # explicitly approved cloud deployment
+```
+
+Before `--apply`, verify the selected subscription is **Azure for Students**,
+it has credit remaining, and the chosen region supports Container Apps.
+The script requires typing `DEPLOY` before creation, uses a new resource
+group `rg-yakbazaar-ai` instead of touching existing Zentry resources, and
+limits the app to one 0.25 vCPU / 0.5 GiB consumption replica with scale-to-zero.
+It does not guarantee zero cost: registry and logging services may consume
+student credits.
+
+The first deployment intentionally has **no Gemini secret**. In Azure Portal,
+go to the new Container App → Settings → Secrets and create
+`gemini-api-key` privately. Then link that secret:
+
+```bash
+az containerapp update \
+  --resource-group rg-yakbazaar-ai \
+  --name yakbazaar-ai-dev \
+  --set-env-vars GEMINI_API_KEY=secretref:gemini-api-key
+```
+
+Verify the HTTPS `/healthz` response includes `model_configured:true`,
+then run Flutter with the real URL via `--dart-define=YAK_AI_SERVER_URL=`.
+With the default development frontend origin, start Flutter on
+`--web-port=8080`. Before any public frontend deployment, replace
+`ALLOWED_ORIGINS` with only the trusted HTTPS frontend origin.
+
 ## Option B — Azure Container Apps (Azure for Students, if eligible)
 
 Azure App Service **Free F1 does not support custom Docker containers**.
