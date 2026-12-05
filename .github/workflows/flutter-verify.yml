@@ -20,6 +20,8 @@ jobs:
         run: rm -f test/widget_test.dart
       - name: Fetch dependencies
         run: flutter pub get
+      - name: Validate Azure deployment shell commands
+        run: bash -n tool/deploy_azure_containerapps.sh
       - name: Analyze Dart
         run: flutter analyze
       - name: Analyze standalone Dart server
