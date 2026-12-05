@@ -22,8 +22,36 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart
         run: flutter analyze
+      - name: Analyze standalone Dart server
+        run: dart analyze server
       - name: Unit tests
         run: flutter test
+      - name: Smoke-test local Dart AI server without provider secrets
+        run: |
+          set -euo pipefail
+          dart run server/bin/server.dart >/tmp/yak-ai-server.log 2>&1 &
+          AI_PID=$!
+          trap 'kill "$AI_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8088/healthz >/tmp/yak-ai-health.json; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/yak-ai-server.log
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          with open('/tmp/yak-ai-health.json') as handle:
+              info = json.load(handle)
+          assert info['status'] == 'ok'
+          assert info['model_configured'] is False
+          assert info['mode'] == 'read_only'
+          PY
       - name: Flutter web production build
         run: flutter build web --release
       - name: Check deployed public marketplace endpoint
@@ -40,3 +68,37 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  ai-dart-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build non-root Dart AI container
+        run: docker build -t yakbazaar-ai-gateway:ci .
+      - name: Smoke-test container without provider secrets
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name yak-ai-ci -p 8088:8088 yakbazaar-ai-gateway:ci
+          trap 'docker stop yak-ai-ci >/dev/null 2>&1 || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8088/healthz >/tmp/yak-ai-container-health.json; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            docker logs yak-ai-ci
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          with open('/tmp/yak-ai-container-health.json') as handle:
+              info = json.load(handle)
+          assert info['status'] == 'ok'
+          assert info['model_configured'] is False
+          assert info['mode'] == 'read_only'
+          PY

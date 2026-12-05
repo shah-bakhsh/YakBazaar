@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'assistant_screen.dart';
+import 'ai_model_screen.dart';
 import 'adaptive_navigation.dart';
 import 'brand.dart';
 import 'data.dart';
@@ -825,6 +826,14 @@ class MorePage extends StatelessWidget {
       onTap: () => Navigator.push(context, MaterialPageRoute(
         builder: (_) => YakAssistantScreen(
           repo: repo,
+          businessId: business['id'].toString(),
+        ),
+      )),
+    ),
+    _MenuRow(Icons.auto_awesome_outlined, 'Yak Assistant · AI model',
+      'Natural-language explanations via the secure Dart server',
+      onTap: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => YakModelAssistantScreen(
           businessId: business['id'].toString(),
         ),
       )),

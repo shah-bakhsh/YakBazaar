@@ -2,7 +2,7 @@
 
 **An early-access Flutter + Dart business app for local merchants.** Built with the official YakBazaar green/orange identity, Supabase Authentication, PostgreSQL, row-level security, and transactional sales.
 
-> **Status:** First implementation / starter release, **not production certified**. Real end-to-end testing, app signing, backup/recovery, accounting reconciliation, and business-user pilots are required before public release. No real LLM service is connected; Smart Insights contains explainable rules.
+> **Status:** First implementation / starter release, **not production certified**. Real end-to-end testing, app signing, backup/recovery, accounting reconciliation, and business-user pilots are required before public release. An optional model-backed Dart gateway is implemented but not deployed; Smart Insights remains rule-based.
 
 ## Included screens
 
@@ -88,10 +88,35 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Reports are limited to **the latest 300 sales** and customer credit display to **the latest 400 credit entries**. This is an early-access limitation: implement paginated or server-side aggregate reporting for larger businesses.
 - Inventory editing directly sets stock; a production inventory system should add audit trails and reconciliation events.
 - Marketplace supports **public product discovery and authenticated pickup reservation requests**, but not online payments, delivery or instant purchases. Published listings are a snapshot, refreshed on re-publish, and can be unpublished by archiving the product.
-- Smart Insights are rule-based low-stock suggestions; no AI model, OCR, voice assistant, or forecasting service has been connected.
+- Smart Insights remain rule-based; the separate model-backed Dart gateway exists as an opt-in feature but needs server-only credentials and live validation. OCR, voice assistant, and forecasting services are not connected.
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
 
+
+## Yak Assistant — Genuine LLM integration (v0.4, local/opt-in)
+
+A **separate Dart-only HTTP gateway** now connects merchant AI requests to the
+OpenAI Responses API with one authorized **read-only** tool,
+`get_shop_metrics`. It verifies the user's Supabase session and shop
+ownership before accessing aggregates. AI provider secrets remain in a
+separate server environment, never in the Flutter client.
+
+- **More → Yak Assistant · AI model:** model-backed chat UI.
+- **More → Yak Assistant:** existing rule-based Smart Insights, works without
+  model credentials.
+- **Developer setup:** [server/README.md](server/README.md).
+- **One-command launcher:** `bash tool/run_ai_server.sh` (prompts privately
+  for a server-only AI provider key).
+- **Default local address:** `http://127.0.0.1:8088`. This works in Chrome
+  on the same Ubuntu laptop after starting the backend. For Android emulator,
+  override the Flutter server URL to `http://10.0.2.2:8088`.
+- **Tests:** fake-HTTP tool-call tests, auth failure checks, PII filtering,
+  tool allowlist, rate limits, Flutter client tests and a local server smoke check.
+
+This new model-backed service **is not deployed**, and live provider
+requests cannot be verified until a separately billed provider key is
+configured on the Dart server. The app will show an explicit server error
+rather than pretending that rule-based output came from a language model.
 
 ## Yak Assistant — Smart Insights Preview (v0.3)
 
@@ -140,7 +165,7 @@ An AI provider, model and secure hosting have not been connected yet, and no mod
 - Tagline: **Every Shop Digital. Every Customer Connected.**
 - Material 3 with visible input labels, readable text, clear feedback, safe archive confirmation, and ≥48px primary buttons.
 - Merchants use mobile bottom navigation or a desktop navigation rail. Public visitors can browse *published listings* without registering; protected business data still requires an authorized account.
-- Multi-role staff management, model-backed AI, automatic notifications, reservation expiry, and formal accessibility testing are staged later; do not describe them as working yet.
+- Multi-role staff management, a hosted and verified model-backed service, automatic notifications, reservation expiry, and formal accessibility testing remain release gates; do not describe them as working yet.
 - Upgrade plan: `docs/superpowers/plans/2026-12-04-yakbazaar-hci-upgrade.md`.
 
 ## Roadmap
