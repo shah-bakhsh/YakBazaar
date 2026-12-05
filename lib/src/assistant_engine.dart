@@ -92,7 +92,8 @@ AssistantReply answerShopQuestion(String question, Map<String, dynamic> metrics)
   }
 
   if (prompt.contains('best') || prompt.contains('top sell') ||
-      prompt.contains('most sold') || prompt.contains('popular')) {
+      prompt.contains('most sold') || prompt.contains('sold the most') ||
+      prompt.contains('popular')) {
     final rows = _rows(metrics['top_sellers']);
     if (rows.isEmpty) {
       return const AssistantReply(
