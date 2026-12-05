@@ -90,8 +90,10 @@ For Railway, create a GitHub-connected service from the branch
 `feat/gemini-railway-deploy`, set health path `/healthz` in the
 service dashboard, configure `AI_PROVIDER=gemini`, `HOST=0.0.0.0`,
 `GEMINI_MODEL=gemini-3.1-flash-lite`, and set `GEMINI_API_KEY`
-as a server-side **secret**. Set `ALLOWED_ORIGINS` to the exact frontend
-HTTPS origin. Never share or log these keys.
+as a server-side **secret**. Set `ALLOWED_ORIGINS` to the exact frontend origin. For a local
+Chrome demo use a fixed Flutter port `--web-port=8080` and temporarily
+allow `http://localhost:8080`; for public deployment use only your
+trusted HTTPS web origins. Never share or log these keys.
 
 Railway Config as Code (`railway.toml`) was deprecated for new services
 in late 2026. This repo deliberately uses the Dockerfile plus dashboard
