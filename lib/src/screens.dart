@@ -323,7 +323,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w900,
                     fontSize: 31, color: Palette.ink)),
                 const SizedBox(height: 10),
-                Text(registering ? 'Create your YakBazaar account to manage your shop.'
+                Text(registering ? 'Create an account to shop locally or open your own business.'
                     : 'Sign in to keep your business moving.',
                   style: const TextStyle(color: Palette.muted)),
                 const SizedBox(height: 30),
