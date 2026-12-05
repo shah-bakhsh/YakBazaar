@@ -65,6 +65,35 @@ just by committing this guide.
 **Do not** publish a provider key or bearer token when reporting deployment
 problems. Use sanitized server logs and health status only.
 
+## Malaysia West follow-up: Container Registry provider registration
+
+On 2026-12-05 the Azure for Students subscription successfully created
+`yakbazaar-ai-env` in **Malaysia West** with logging disabled.
+The next `az containerapp up --source .` step stopped at
+`MissingSubscriptionRegistration: Microsoft.ContainerRegistry` before
+the Dart image was built. This is not a Container Apps environment failure.
+
+In Azure Cloud Shell, using the same Azure for Students subscription:
+
+```bash
+az provider register --namespace Microsoft.ContainerRegistry --wait
+az provider show --namespace Microsoft.ContainerRegistry \
+  --query "{Provider:namespace,Status:registrationState}" -o table
+
+cd ~/yakbazaar-ai-deploy
+git pull --ff-only origin feat/gemini-railway-deploy
+AZURE_LOCATION=malaysiawest bash tool/deploy_azure_containerapps.sh
+AZURE_LOCATION=malaysiawest bash tool/deploy_azure_containerapps.sh --apply
+```
+
+Verify that the provider is `Registered` before `--apply`.
+The corrected script checks provider registration and **reuses the
+existing successful environment**. ACR itself has possible ongoing
+student-credit costs, and its creation could still be blocked by a
+different Azure policy, ACR quota, or subscription permissions. Do not
+repeatedly re-create the environment or assume the app is live before
+`az containerapp show` returns a real FQDN and `/healthz` works.
+
 ## Azure for Students: Log Analytics region-policy workaround
 
 If `az containerapp up` fails with `RequestDisallowedByAzure` while it
