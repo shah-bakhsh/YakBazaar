@@ -127,6 +127,34 @@ class BazaarData {
     await db.from('market_listings').upsert(data, onConflict: 'product_id');
   }
 
+  /// Customers can only request pickup of published products.
+  Future<String> requestReservation(String listingId, int quantity) async {
+    final id = await db.rpc('request_reservation', params: {
+      'p_listing': listingId,
+      'p_quantity': quantity,
+    });
+    return id.toString();
+  }
+
+  /// Database function locks the relevant rows and checks the caller's role.
+  Future<String> changeReservation(String reservationId, String action) async {
+    final status = await db.rpc('change_reservation', params: {
+      'p_reservation': reservationId,
+      'p_action': action,
+    });
+    return status.toString();
+  }
+
+  Future<List<Map<String, dynamic>>> myReservations() async =>
+      await db.from('reservations').select()
+          .eq('customer_id', userId)
+          .order('created_at', ascending: false).limit(100);
+
+  Future<List<Map<String, dynamic>>> shopReservations(String businessId) async =>
+      await db.from('reservations').select()
+          .eq('business_id', businessId)
+          .order('created_at', ascending: false).limit(200);
+
   Future<List<Map<String, dynamic>>> marketplace({String search = ''}) async {
     var query = db.from('market_listings').select().eq('published', true);
     if (search.trim().isNotEmpty) {
