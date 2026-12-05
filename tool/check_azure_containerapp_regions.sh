@@ -59,12 +59,9 @@ for location in $REGIONS; do
     echo "PREFLIGHT PASSED (not a deployment)"
   else
     echo "BLOCKED or validation failed"
-    if grep -Eqi 'RequestDisallowedByAzure|policy|not available|location' "$errors"; then
-      head -c 300 "$errors"
-      printf '\n'
-    else
-      echo "  Details: $(head -c 260 "$errors")"
-    fi
+    # Keep full inner errors: truncated responses can hide whether this is
+    # a student-region policy, capacity, unsupported SKU, or provider issue.
+    sed -n '1,35p' "$errors"
   fi
 done
 echo
