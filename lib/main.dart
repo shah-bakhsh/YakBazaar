@@ -41,7 +41,7 @@ class YakBazaarApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'YakBazaar Business',
+        title: 'YakBazaar',
         theme: yakTheme(),
         home: const AppGate(),
       );
