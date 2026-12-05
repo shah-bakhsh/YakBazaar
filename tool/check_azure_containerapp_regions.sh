@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Check Azure for Students Container Apps environment preflight without creating
 # cloud resources or spending Container Apps compute credits.
+# Logging is omitted in this validation template because the 2024-03-01
+# ARM provider may reject the literal destination string "none" even though
+# the Azure CLI's --logs-destination none flag is supported.
+# Validating this minimal ARM template is NOT equivalent to a real deploy.
 set -euo pipefail
 
 RESOURCE_GROUP="${AZURE_RG:-rg-yakbazaar-ai}"
@@ -35,16 +39,14 @@ cat > "$template" <<'JSON'
     "apiVersion": "2024-03-01",
     "name": "yakbazaar-ai-region-preflight-only",
     "location": "[parameters('location')]",
-    "properties": {
-      "appLogsConfiguration": {"destination": "none"}
-    }
+    "properties": {}
   }]
 }
 JSON
 
 echo "Azure subscription: $(az account show --query name -o tsv)"
 echo "Resource group: $RESOURCE_GROUP"
-echo "Testing possible regions with ARM provider validation; NO deployments."
+echo "Testing possible regions with minimal ARM provider validation; NO deployments."
 echo "A passed validation does not guarantee resource creation."
 echo
 for location in $REGIONS; do
