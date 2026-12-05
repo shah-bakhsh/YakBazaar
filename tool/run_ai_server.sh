@@ -8,15 +8,39 @@ if ! command -v dart >/dev/null 2>&1; then
   exit 1
 fi
 
-if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-  read -r -s -p "Enter OpenAI API key (server-side only, hidden): " OPENAI_API_KEY
-  printf '\n'
-  if [[ -z "$OPENAI_API_KEY" ]]; then
-    echo "No API key supplied. AI mode needs provider credentials."
-    exit 1
-  fi
-  export OPENAI_API_KEY
-fi
+# Prefer the free-tier capable Gemini model. Provider keys are read only by the
+# local Dart server and never put in Flutter's --dart-define or git history.
+export AI_PROVIDER="${AI_PROVIDER:-gemini}"
 
-echo "Starting local Yak Assistant Dart gateway..."
+case "$AI_PROVIDER" in
+  gemini)
+    if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+      read -r -s -p "Enter Gemini API key (server-side only, hidden): " GEMINI_API_KEY
+      printf '\n'
+      if [[ -z "$GEMINI_API_KEY" ]]; then
+        echo "No Gemini API key provided. Server will not send AI requests."
+        exit 1
+      fi
+      export GEMINI_API_KEY
+    fi
+    export GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.1-flash-lite}"
+    ;;
+  openai)
+    if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+      read -r -s -p "Enter OpenAI API key (server-side only, hidden): " OPENAI_API_KEY
+      printf '\n'
+      if [[ -z "$OPENAI_API_KEY" ]]; then
+        echo "No OpenAI API key provided."
+        exit 1
+      fi
+      export OPENAI_API_KEY
+    fi
+    ;;
+  *)
+    echo "AI_PROVIDER must be gemini or openai."
+    exit 2
+    ;;
+esac
+
+echo "Starting Yak Assistant Dart gateway using $AI_PROVIDER..."
 dart run server/bin/server.dart
