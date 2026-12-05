@@ -87,7 +87,7 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Sales, sale items, stock deduction, and credit charges commit atomically. Selling more than available stock raises an error and rolls back the entire sale.
 - Reports are limited to **the latest 300 sales** and customer credit display to **the latest 400 credit entries**. This is an early-access limitation: implement paginated or server-side aggregate reporting for larger businesses.
 - Inventory editing directly sets stock; a production inventory system should add audit trails and reconciliation events.
-- Marketplace is **public product discovery only**, not online payments, reservations, delivery or live purchasing. Published listings are a snapshot, refreshed on re-publish, and can be unpublished by archiving the product.
+- Marketplace supports **public product discovery and authenticated pickup reservation requests**, but not online payments, delivery or instant purchases. Published listings are a snapshot, refreshed on re-publish, and can be unpublished by archiving the product.
 - Smart Insights are rule-based low-stock suggestions; no AI model, OCR, voice assistant, or forecasting service has been connected.
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
@@ -111,7 +111,7 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Tagline: **Every Shop Digital. Every Customer Connected.**
 - Material 3 with visible input labels, readable text, clear feedback, safe archive confirmation, and ≥48px primary buttons.
 - Merchants use mobile bottom navigation or a desktop navigation rail. Public visitors can browse *published listings* without registering; protected business data still requires an authorized account.
-- Additional product-detail, reservation, multi-role staff, model-backed AI, and accessibility testing are staged later; do not describe them as working yet.
+- Multi-role staff management, model-backed AI, automatic notifications, reservation expiry, and formal accessibility testing are staged later; do not describe them as working yet.
 - Upgrade plan: `docs/superpowers/plans/2026-12-04-yakbazaar-hci-upgrade.md`.
 
 ## Roadmap
