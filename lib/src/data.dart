@@ -155,6 +155,17 @@ class BazaarData {
           .eq('business_id', businessId)
           .order('created_at', ascending: false).limit(200);
 
+  /// Aggregated read-only merchant analytics. PostgreSQL verifies current user
+  /// owns this shop and RLS limits the underlying data.
+  Future<Map<String, dynamic>> assistantMetrics(String businessId) async {
+    final response = await db.rpc('assistant_shop_metrics', params: {
+      'p_business': businessId,
+    });
+    if (response is Map<String, dynamic>) return response;
+    if (response is Map) return Map<String, dynamic>.from(response);
+    throw StateError('Could not load your shop metrics.');
+  }
+
   Future<List<Map<String, dynamic>>> marketplace({String search = ''}) async {
     var query = db.from('market_listings').select().eq('published', true);
     if (search.trim().isNotEmpty) {
