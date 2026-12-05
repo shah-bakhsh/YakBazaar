@@ -29,7 +29,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
 
     expect(find.text('Every Shop Digital. Every Customer Connected.'), findsOneWidget);
-    expect(find.text('Browse public marketplace'), findsOneWidget);
+    expect(find.text('Browse local products'), findsOneWidget);
+    expect(find.text('Explore the demo catalog'), findsOneWidget);
     expect(find.text('Create my shop'), findsOneWidget);
   });
 
