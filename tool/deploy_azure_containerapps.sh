@@ -89,6 +89,16 @@ if [[ "$env_state" != "Succeeded" ]]; then
   exit 1
 fi
 
+env_location="$(az containerapp env show \
+  --resource-group "$RESOURCE_GROUP" --name "$APP_ENV" \
+  --query location -o tsv)"
+env_location_normalized="$(printf '%s' "$env_location" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+if [[ "$env_location_normalized" != "$LOCATION" ]]; then
+  echo "Existing environment is in '$env_location', but selected '$LOCATION'."
+  echo "Set AZURE_LOCATION to the existing environment location; do not create another."
+  exit 1
+fi
+
 echo "Using existing Container Apps environment: $APP_ENV"
 echo "Using prebuilt GitHub image: $IMAGE"
 echo "No new Azure Container Registry is needed."
@@ -131,6 +141,15 @@ else
     --output table
 fi
 
+# Microsoft's Azure Container Apps guidance recommends registering GHCR as
+# the image source even for public GHCR images. No password is required.
+echo "Registering public GitHub Container Registry with Container Apps..."
+az containerapp registry set \
+  --resource-group "$RESOURCE_GROUP" \
+  --name "$APP_NAME" \
+  --server ghcr.io \
+  --output none
+
 FQDN="$(az containerapp show \
   --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
   --query 'properties.configuration.ingress.fqdn' -o tsv)"
@@ -143,10 +162,27 @@ fi
 
 echo
 echo "Azure Container App URL: https://$FQDN"
-echo "Checking health endpoint..."
+echo "Checking public backend health (scale-to-zero cold start may take time)..."
 if command -v curl >/dev/null 2>&1; then
-  curl --fail --show-error --silent --max-time 30 "https://$FQDN/healthz" || \
-    echo "Health check unsuccessful. Inspect Container App logs in Azure Portal."
+  READY=0
+  for i in $(seq 1 18); do
+    if curl --fail --silent --show-error --max-time 12 \
+      "https://$FQDN/healthz" >/tmp/yakbazaar-ai-azure-health.json 2>/dev/null; then
+      READY=1
+      break
+    fi
+    sleep 4
+  done
+  if [[ "$READY" != "1" ]]; then
+    echo "Backend is NOT reachable yet. Do not report deployment complete."
+    echo "Confirm GHCR package visibility is PUBLIC and check Azure revision state:"
+    echo "az containerapp revision list -g $RESOURCE_GROUP -n $APP_NAME -o table"
+    echo "The earlier failed Azure ACR build is not used by this image deployment."
+    exit 1
+  fi
+  echo "HTTPS health endpoint responded:"
+  cat /tmp/yakbazaar-ai-azure-health.json
+  printf '\n'
 fi
 echo
 echo "KEY STEP: The AI endpoint cannot answer until Gemini is configured."
