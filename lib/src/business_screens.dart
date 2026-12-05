@@ -268,9 +268,8 @@ class _ProductsPageState extends State<ProductsPage> {
               final low = isLowStock(asCount(p['stock']), asCount(p['min_stock']));
               return Card(child: ListTile(
                 onTap: () => edit(p),
-                leading: CircleAvatar(backgroundColor: const Color(0xFFFFEDE4),
-                  child: Icon(low ? Icons.warning_amber : Icons.inventory_2_outlined,
-                    color: Palette.red)),
+                leading: SizedBox(width: 52, height: 52,
+                  child: ProductPhoto(url: p['image_url']?.toString(), borderRadius: 10)),
                 title: Text(p['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${p['category']} · ${asCount(p['stock'])} in stock${low ? ' · LOW' : ''}'),
                 trailing: PopupMenuButton<String>(onSelected: (choice) async {
@@ -324,8 +323,10 @@ class _ProductsPageState extends State<ProductsPage> {
   );
 }
 
+
 class ProductEditor extends StatefulWidget {
-  const ProductEditor({super.key, required this.repo, required this.businessId, this.product});
+  const ProductEditor({super.key, required this.repo, required this.businessId,
+    this.product});
   final BazaarData repo;
   final String businessId;
   final Map<String, dynamic>? product;
@@ -335,8 +336,15 @@ class ProductEditor extends StatefulWidget {
 
 class _ProductEditorState extends State<ProductEditor> {
   final form = GlobalKey<FormState>();
-  late final TextEditingController name, category, sku, price, cost, stock, minStock;
+  late final TextEditingController name, category, sku, price, cost, stock,
+      minStock, description;
+  Uint8List? pickedBytes;
+  String? pickedContentType;
+  String? pickedExtension;
+  String? imageUrl;
   bool saving = false;
+  bool picking = false;
+
   @override
   void initState() {
     super.initState();
@@ -348,55 +356,151 @@ class _ProductEditorState extends State<ProductEditor> {
     cost = TextEditingController(text: p['cost']?.toString() ?? '0');
     stock = TextEditingController(text: p['stock']?.toString() ?? '0');
     minStock = TextEditingController(text: p['min_stock']?.toString() ?? '5');
+    description = TextEditingController(text: p['description']?.toString() ?? '');
+    imageUrl = p['image_url']?.toString();
   }
+
   @override
   void dispose() {
-    for (final c in [name, category, sku, price, cost, stock, minStock]) { c.dispose(); }
+    for (final c in [name, category, sku, price, cost, stock, minStock,
+      description]) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  Future<void> pickPhoto() async {
+    if (picking || saving) return;
+    setState(() => picking = true);
+    try {
+      final photo = await ImagePicker().pickImage(source: ImageSource.gallery,
+        maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      if (photo == null) return;
+      final type = productPhotoContentType(photo.name);
+      if (type == null) {
+        if (mounted) toast(context, 'Select a JPG, PNG or WebP photograph.');
+        return;
+      }
+      final bytes = await photo.readAsBytes();
+      if (bytes.isEmpty || bytes.length > maxProductImageBytes) {
+        if (mounted) toast(context, 'Use an image smaller than 4 MB.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        pickedBytes = bytes;
+        pickedContentType = type;
+        pickedExtension = productPhotoExtension(type);
+        imageUrl = null;
+      });
+    } catch (error) {
+      debugPrint('Image picker failed: $error');
+      if (mounted) toast(context, 'Could not open the photo library.');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   Future<void> save() async {
     if (!form.currentState!.validate() || saving) return;
     setState(() => saving = true);
     try {
+      var savedImageUrl = imageUrl;
+      if (pickedBytes != null) {
+        savedImageUrl = await widget.repo.uploadProductPhoto(
+          widget.businessId, pickedBytes!,
+          contentType: pickedContentType!,
+          extension: pickedExtension!);
+      }
       await widget.repo.saveProduct(widget.businessId,
         id: widget.product?['id']?.toString(),
         name: name.text, category: category.text, sku: sku.text,
         price: double.parse(price.text), cost: double.parse(cost.text),
-        stock: int.parse(stock.text), minStock: int.parse(minStock.text));
+        stock: int.parse(stock.text), minStock: int.parse(minStock.text),
+        description: description.text, imageUrl: savedImageUrl);
       if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) toast(context, 'Could not save product: $e');
-    } finally { if (mounted) setState(() => saving = false); }
+    } catch (error) {
+      debugPrint('Could not save merchant product: $error');
+      if (mounted) toast(context,
+        'Could not save the product. Check your image, connection and shop permissions.');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: 20, right: 20, top: 23,
       bottom: MediaQuery.viewInsetsOf(context).bottom + 23),
-    child: SingleChildScrollView(child: Form(key: form, child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(widget.product == null ? 'New product' : 'Edit product',
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 18),
-        _field(name, 'Product name', requiredField: true),
-        _field(category, 'Category', requiredField: true),
-        _field(sku, 'SKU / barcode (optional)'),
-        Row(children: [
-          Expanded(child: _field(price, 'Selling price (Rs)', number: true)),
-          const SizedBox(width: 10),
-          Expanded(child: _field(cost, 'Cost price (Rs)', number: true)),
-        ]),
-        Row(children: [
-          Expanded(child: _field(stock, 'In stock', integer: true)),
-          const SizedBox(width: 10),
-          Expanded(child: _field(minStock, 'Low-stock alert', integer: true)),
-        ]),
-        const SizedBox(height: 12),
-        ElevatedButton(onPressed: saving ? null : save,
-          child: Text(saving ? 'Saving...' : 'Save product')),
-      ],
-    ))),
+    child: SingleChildScrollView(child: Form(key: form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.product == null ? 'Add a product' : 'Edit product',
+            style: const TextStyle(fontSize: 25,
+              fontWeight: FontWeight.w900, color: Palette.ink)),
+          const SizedBox(height: 7),
+          const Text('Give shoppers a clear photo and accurate details.',
+            style: TextStyle(color: Palette.muted)),
+          const SizedBox(height: 18),
+          SizedBox(height: 180, child: pickedBytes != null
+            ? ClipRRect(borderRadius: BorderRadius.circular(18),
+                child: Image.memory(pickedBytes!, fit: BoxFit.cover))
+            : ProductPhoto(url: imageUrl)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: saving || picking ? null : pickPhoto,
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: Text(picking ? 'Opening photos...' : 'Choose product photo')),
+          if (pickedBytes != null || (imageUrl?.isNotEmpty ?? false))
+            Align(alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: saving ? null : () => setState(() {
+                  pickedBytes = null;
+                  pickedContentType = null;
+                  pickedExtension = null;
+                  imageUrl = null;
+                }),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Remove photo'))),
+          const SizedBox(height: 5),
+          const Text('JPG, PNG or WebP · Maximum 4 MB · Real product photos only',
+            style: TextStyle(color: Palette.muted, fontSize: 12)),
+          const SizedBox(height: 17),
+          _field(name, 'Product name', requiredField: true),
+          _field(category, 'Category', requiredField: true),
+          TextFormField(controller: description,
+            maxLines: 3, maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Product description (optional)',
+              alignLabelWithHint: true),
+            validator: (value) => (value?.length ?? 0) > 500
+              ? 'Keep the description under 500 characters' : null),
+          const SizedBox(height: 12),
+          _field(sku, 'SKU / barcode (optional)'),
+          Row(children: [
+            Expanded(child: _field(price, 'Selling price (Rs)', number: true)),
+            const SizedBox(width: 10),
+            Expanded(child: _field(cost, 'Cost price (Rs)', number: true)),
+          ]),
+          Row(children: [
+            Expanded(child: _field(stock, 'In stock', integer: true)),
+            const SizedBox(width: 10),
+            Expanded(child: _field(minStock, 'Low-stock alert', integer: true)),
+          ]),
+          const SizedBox(height: 12),
+          FilledButton.icon(onPressed: saving || picking ? null : save,
+            icon: saving
+              ? const SizedBox(width: 18, height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.check_circle_outline),
+            label: Text(saving ? 'Saving product...' : 'Save product')),
+          const SizedBox(height: 10),
+        ],
+      ),
+    )),
   );
 }
 
@@ -860,7 +964,7 @@ class MorePage extends StatelessWidget {
           fontWeight: FontWeight.w900, color: Palette.ink)),
         SizedBox(height: 6),
         Text('Sales and stock are recorded in your own shop account. '
-          'AI model integrations and customer checkout are not enabled in this version.',
+          'Model-backed explanations use the configured Dart API. Online payments are not offered; pickup requests need shop confirmation.',
           style: TextStyle(color: Palette.muted)),
       ]))),
     const SizedBox(height: 12),
