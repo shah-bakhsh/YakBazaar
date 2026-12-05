@@ -52,8 +52,18 @@ Future<void> main() async {
       'https://rixlmcnthqveeoccmfry.supabase.co');
   final publishableKey = config['SUPABASE_PUBLISHABLE_KEY'] ??
       'sb_publishable_mVNdq3R30INDfruzuhWDTg_buL6ITDO';
-  final modelKey = config['OPENAI_API_KEY'] ?? '';
+  final openAiKey = config['OPENAI_API_KEY'] ?? '';
+  final geminiKey = config['GEMINI_API_KEY'] ?? '';
+  // Prefer the free-tier capable Gemini model when a Gemini key is present.
+  // Keep OpenAI as a tested optional fallback for existing deployments.
+  final chosenProvider = config['AI_PROVIDER']?.trim().toLowerCase();
+  final provider = (chosenProvider != null && chosenProvider.isNotEmpty)
+      ? chosenProvider
+      : geminiKey.isNotEmpty || openAiKey.isEmpty ? 'gemini' : 'openai';
+  final configured = provider == 'gemini'
+      ? geminiKey.isNotEmpty : openAiKey.isNotEmpty;
   final model = config['OPENAI_MODEL'] ?? 'gpt-4.1-mini';
+  final geminiModel = config['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
   final host = config['HOST'] ?? '127.0.0.1';
   final port = int.tryParse(config['PORT'] ?? '') ?? 8088;
   if (supabase.scheme != 'https' ||
@@ -78,7 +88,10 @@ Future<void> main() async {
   final gateway = AssistantGateway(
     supabaseUrl: supabase,
     publishableKey: publishableKey,
-    openAiKey: modelKey,
+    openAiKey: openAiKey,
+    geminiApiKey: geminiKey,
+    provider: provider,
+    geminiModel: geminiModel,
     model: model,
     transport: transport.call,
   );
@@ -86,11 +99,11 @@ Future<void> main() async {
   final server = await HttpServer.bind(host, port);
   stdout.writeln('Yak Assistant Dart API listening on '
       '${server.address.address}:${server.port}; '
-      'model mode ${modelKey.isEmpty ? 'not configured' : 'configured'}');
+      '${provider} model mode ${configured ? 'configured' : 'not configured'}');
 
   await for (final request in server) {
     // Handle each request independently without blocking other users.
-    _handle(request, gateway, allowedOrigins, isDevelopment, modelKey.isNotEmpty);
+    _handle(request, gateway, allowedOrigins, isDevelopment, configured);
   }
 }
 
