@@ -50,7 +50,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Electronics'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Electronics'));
       await tester.pumpAndSettle();
       expect(find.text('Canvas daypack'), findsNothing);
 
