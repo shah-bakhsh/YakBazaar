@@ -62,6 +62,29 @@ For a *physical phone*, a loopback URL cannot reach the laptop; use a
 properly secured HTTPS deployment. Don't run a public HTTP server with an
 unguarded provider key. HTTPS is mandatory for production.
 
+## Container deployment (Railway or other Docker host)
+
+The repository includes a root `Dockerfile` that compiles the Dart server
+into a standalone executable and runs as a non-root process. It is not
+deployed automatically and does not contain any API keys.
+
+For a local container smoke test:
+
+```bash
+docker build -t yakbazaar-ai .
+docker run --rm -p 8088:8088 yakbazaar-ai
+curl http://127.0.0.1:8088/healthz
+```
+
+That starts **without** a model key and reports `model_configured:false`;
+real chat calls return a 503 until the owner supplies an API key as a
+**server-side secret environment variable**. For a hosted service, configure
+`OPENAI_API_KEY` in the hosting provider's secret manager, set
+`ALLOWED_ORIGINS` to the actual deployed Flutter web origin, and use a
+provider-managed **HTTPS** domain. Do not copy secrets into the Dockerfile,
+GitHub Actions or Flutter build. Add a per-user budget, monitoring and live
+authorization checks before accepting public requests.
+
 ## Environment variables (server only)
 
 - `OPENAI_API_KEY` — required to enable model calls; secret, never public.
