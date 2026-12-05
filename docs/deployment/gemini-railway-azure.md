@@ -65,6 +65,47 @@ just by committing this guide.
 **Do not** publish a provider key or bearer token when reporting deployment
 problems. Use sanitized server logs and health status only.
 
+## Azure for Students: Log Analytics region-policy workaround
+
+If `az containerapp up` fails with `RequestDisallowedByAzure` while it
+auto-creates a `workspace-...` Log Analytics workspace, the **app has not
+been deployed**. Check allowed regions in the Azure subscription's Policy →
+Assignments → **Allowed resource deployment regions**:
+
+```bash
+SUB_ID="$(az account show --query id -o tsv)"
+az policy assignment list --scope "/subscriptions/$SUB_ID" \
+  --query "[?displayName=='Allowed resource deployment regions'].parameters.allowedLocations" \
+  -o json
+```
+
+The policy's `allowedLocations.value` is more informative than
+`az account list-locations`, which may list regions that are not permitted
+by Azure for Students. If there is no visible policy or the allowlist is
+empty, request clarification from Azure support. Do not randomly create
+costly resources in many regions.
+
+The corrected `tool/deploy_azure_containerapps.sh` **creates a Container
+Apps environment first with `--logs-destination none`**, then uses
+`az containerapp up --environment yakbazaar-ai-env` to reuse it. This
+avoids the default auto-created Log Analytics workspace. It **does not**
+bypass policy restrictions on the Container Apps environment or container
+registry itself, and disables central Log Analytics logging until explicitly
+configured later.
+
+To retry using a **confirmed permitted region** (example placeholder):
+
+```bash
+git pull --ff-only origin feat/gemini-railway-deploy
+AZURE_LOCATION=YOUR-ALLOWED-REGION bash tool/deploy_azure_containerapps.sh
+AZURE_LOCATION=YOUR-ALLOWED-REGION bash tool/deploy_azure_containerapps.sh --apply
+```
+
+The existing `rg-yakbazaar-ai` resource group can be reused even if it
+was originally created in a different region. Check its contents with
+`az resource list -g rg-yakbazaar-ai -o table`. Do not delete any
+other project's resources or modify the Microsoft-managed policy.
+
 ## Safest Azure for Students workflow (new)
 
 The repo now includes `tool/deploy_azure_containerapps.sh`. On the
