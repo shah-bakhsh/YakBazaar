@@ -9,6 +9,9 @@ import 'brand.dart';
 import 'data.dart';
 import 'rules.dart';
 import 'reservation_screens.dart';
+import 'product_media.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 
 class BusinessShell extends StatefulWidget {
   const BusinessShell({super.key, required this.shop, required this.repo,
@@ -1007,127 +1010,293 @@ class _InsightsScreenState extends State<InsightsScreen> {
   );
 }
 
+
 class MarketplaceScreen extends StatefulWidget {
-  const MarketplaceScreen({super.key, required this.repo});
+  const MarketplaceScreen({super.key, required this.repo, this.embedded = false});
   final BazaarData repo;
+  /// When inside the signed-in customer shell, avoid two nested app bars.
+  final bool embedded;
   @override
   State<MarketplaceScreen> createState() => _MarketplaceScreenState();
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   late Future<List<Map<String, dynamic>>> future;
+  final searchController = TextEditingController();
   String query = '';
+  String category = 'All';
+
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
   void load() => future = widget.repo.marketplace(search: query);
-  void search(String text) { query = text; setState(load); }
+  void search(String text) => setState(() {
+    query = text.trim();
+    category = 'All';
+    load();
+  });
+  void refresh() => setState(load);
+
+  void _reservations() {
+    if (Supabase.instance.client.auth.currentUser == null) {
+      toast(context, 'Sign in to view your reservations.');
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) =>
+      ReservationHistoryScreen(repo: widget.repo, merchant: false)));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('YakBazaar Market'),
+    appBar: widget.embedded ? null : AppBar(
+      title: const Text('YakBazaar Market'),
       actions: [
-        IconButton(
-          tooltip: 'My reservations',
-          icon: const Icon(Icons.event_note_outlined),
-          onPressed: () {
-            if (Supabase.instance.client.auth.currentUser == null) {
-              toast(context, 'Sign in to view reservations.');
-              return;
-            }
-            Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ReservationHistoryScreen(
-                repo: widget.repo, merchant: false),
-            ));
-          },
-        ),
+        IconButton(onPressed: refresh, tooltip: 'Refresh listings',
+          icon: const Icon(Icons.refresh_outlined)),
+        IconButton(onPressed: _reservations, tooltip: 'My reservations',
+          icon: const Icon(Icons.event_note_outlined)),
       ]),
-
-    body: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-      TextField(onSubmitted: search,
-        textInputAction: TextInputAction.search,
-        decoration: const InputDecoration(hintText: 'Find something near you',
-          prefixIcon: Icon(Icons.search), helperText: 'Press search to update results')),
-      const SizedBox(height: 10),
-      Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(future: future,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) return _futureState(snapshot, retry: () => setState(load));
-          final listings = snapshot.data!;
-          if (listings.isEmpty) return const EmptyState(
-            title: 'The marketplace is just beginning',
-            message: 'Shops can publish products from their inventory. Browse listings here when available.',
-            icon: Icons.storefront_outlined);
-          return ListView.builder(itemCount: listings.length, itemBuilder: (context, index) {
-            final p = listings[index];
-            return Card(child: ListTile(
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => PublicListingDetailsScreen(listing: p),
-              )),
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE6F1EB),
-                child: Icon(Icons.shopping_bag_outlined, color: Palette.green)),
-              title: Text(p['name']?.toString() ?? 'Product',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${p['shop_name']} · ${p['city']}',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: Column(mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(formatMoney(asMoney(p['price'])),
-                    style: const TextStyle(fontWeight: FontWeight.w800,
-                      color: Palette.green, fontSize: 13)),
-                  const Icon(Icons.chevron_right, size: 18, color: Palette.muted),
-                ]),
-            ));
-          });
-        })),
-      const Text('Product discovery only. Checkout and reservations are not enabled yet.',
-        style: TextStyle(color: Palette.muted, fontSize: 12), textAlign: TextAlign.center),
-    ])),
+    body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1220),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(19),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: const LinearGradient(colors: [
+                  Palette.green, Color(0xFF187559),
+                ])),
+              child: const Row(children: [
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('DISCOVER LOCAL',
+                      style: TextStyle(color: Color(0xFFFFD6AC),
+                        fontWeight: FontWeight.w900, fontSize: 11,
+                        letterSpacing: 1.2)),
+                    SizedBox(height: 8),
+                    Text('Find it around you.',
+                      style: TextStyle(color: Colors.white, fontSize: 23,
+                        fontWeight: FontWeight.w900)),
+                    SizedBox(height: 6),
+                    Text('Explore products published by real local shops.',
+                      style: TextStyle(color: Color(0xFFE1F2EB), fontSize: 12)),
+                  ])),
+                SizedBox(width: 9),
+                Icon(Icons.local_mall_outlined, color: Colors.white70, size: 52),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: search,
+              decoration: InputDecoration(
+                hintText: 'Search products (e.g. headphones)',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Search products',
+                  onPressed: () => search(searchController.text),
+                  icon: const Icon(Icons.arrow_forward)),
+              ),
+            ),
+          ]),
+        ),
+        Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: future,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return EmptyState(
+              title: 'Could not load local listings',
+              message: 'Check your connection and try again.',
+              icon: Icons.wifi_off_outlined,
+              action: FilledButton(onPressed: refresh,
+                child: const Text('Try again')));
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final all = snapshot.data!;
+            final categories = <String>{
+              for (final item in all)
+                if ((item['category']?.toString() ?? '').trim().isNotEmpty)
+                  item['category'].toString().trim(),
+            }.toList()..sort();
+            final shown = category == 'All'
+                ? all
+                : all.where((p) => p['category']?.toString() == category).toList();
+            return RefreshIndicator(
+              onRefresh: () async {
+                refresh();
+                await future;
+              },
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                children: [
+                  Row(children: [
+                    Expanded(child: Text(query.isEmpty
+                      ? 'Shop the neighborhood'
+                      : 'Results for “$query”',
+                      style: const TextStyle(fontSize: 20,
+                        fontWeight: FontWeight.w900, color: Palette.ink))),
+                    IconButton(
+                      tooltip: 'My reservations', onPressed: _reservations,
+                      icon: const Icon(Icons.event_available_outlined)),
+                  ]),
+                  Text('${all.length} published listing(s) · Prices set by shops',
+                    style: const TextStyle(fontSize: 12, color: Palette.muted)),
+                  if (categories.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(height: 44, child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final option in ['All', ...categories])
+                          Padding(padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(label: Text(option),
+                              selected: category == option,
+                              onSelected: (_) => setState(() => category = option))),
+                      ],
+                    )),
+                  ],
+                  const SizedBox(height: 12),
+                  if (shown.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 32),
+                      child: EmptyState(
+                        title: 'No listings found',
+                        message: 'Shops publish their own products. '
+                          'Try another search or check back for new listings.',
+                        icon: Icons.storefront_outlined))
+                  else
+                    LayoutBuilder(builder: (context, constraints) {
+                      final count = constraints.maxWidth >= 950 ? 4
+                        : constraints.maxWidth >= 650 ? 3 : 2;
+                      const gap = 12.0;
+                      final cardWidth = (constraints.maxWidth - gap * (count - 1)) / count;
+                      return Wrap(spacing: gap, runSpacing: 12,
+                        children: [
+                          for (final listing in shown)
+                            SizedBox(width: cardWidth,
+                              child: _MarketplaceListingCard(
+                                listing: listing,
+                                onTap: () => Navigator.push(context,
+                                  MaterialPageRoute(builder: (_) =>
+                                    PublicListingDetailsScreen(listing: listing))))),
+                        ]);
+                    }),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Request pickup from a shop. Reservations require shop confirmation; '
+                    'payment is made to the shop when you collect your order.',
+                    style: TextStyle(fontSize: 12, color: Palette.muted, height: 1.5),
+                    textAlign: TextAlign.center),
+                ],
+              ),
+            );
+          },
+        )),
+      ]),
+    ))),
   );
 }
 
-/// Read-only public listing details; data comes exclusively from published records.
-/// Never imply that an unconfirmed listing guarantees stock or enables payment.
+class _MarketplaceListingCard extends StatelessWidget {
+  const _MarketplaceListingCard({required this.listing, required this.onTap});
+  final Map<String, dynamic> listing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(aspectRatio: 1.15,
+          child: ProductPhoto(url: listing['image_url']?.toString(), borderRadius: 0)),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(listing['category']?.toString() ?? 'General',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Palette.red, fontSize: 11,
+                fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            Text(listing['name']?.toString() ?? 'Product',
+              maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Palette.ink,
+                fontWeight: FontWeight.w900, fontSize: 15)),
+            const SizedBox(height: 6),
+            Text(formatMoney(asMoney(listing['price'])),
+              style: const TextStyle(color: Palette.green,
+                fontWeight: FontWeight.w900, fontSize: 16)),
+            const SizedBox(height: 5),
+            Text('${listing['shop_name'] ?? 'Local shop'} · ${listing['city'] ?? ''}',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Palette.muted, fontSize: 11)),
+          ]),
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Public product facts come exclusively from real published shop records.
+/// No fictional checkout, payment or stock guarantee is shown.
 class PublicListingDetailsScreen extends StatelessWidget {
   const PublicListingDetailsScreen({super.key, required this.listing});
-
   final Map<String, dynamic> listing;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Product details')),
     body: SafeArea(child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640),
-      child: ListView(padding: const EdgeInsets.all(24), children: [
-        const Center(child: BrandMark(size: 86)),
+      constraints: const BoxConstraints(maxWidth: 780),
+      child: ListView(padding: const EdgeInsets.all(20), children: [
+        AspectRatio(aspectRatio: 1.7, child: ProductPhoto(
+          url: listing['image_url']?.toString(), borderRadius: 24)),
         const SizedBox(height: 22),
-        const Text('PUBLISHED BY A LOCAL SHOP',
-          style: TextStyle(color: Palette.green, fontWeight: FontWeight.w800,
-            fontSize: 12, letterSpacing: 1.1)),
-        const SizedBox(height: 10),
+        Text(listing['category']?.toString() ?? 'Local product',
+          style: const TextStyle(color: Palette.red, fontWeight: FontWeight.w800,
+            fontSize: 12, letterSpacing: .6)),
+        const SizedBox(height: 7),
         Text(listing['name']?.toString() ?? 'Product',
           style: const TextStyle(color: Palette.ink, fontSize: 30,
             fontWeight: FontWeight.w900)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
         Text(formatMoney(asMoney(listing['price'])),
-          style: const TextStyle(color: Palette.green, fontSize: 27,
-            fontWeight: FontWeight.w900)),
-        const SizedBox(height: 25),
+          style: const TextStyle(color: Palette.green,
+            fontWeight: FontWeight.w900, fontSize: 27)),
+        if ((listing['description']?.toString() ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(listing['description'].toString(),
+            style: const TextStyle(color: Palette.muted, height: 1.5)),
+        ],
+        const SizedBox(height: 22),
         Card(child: Padding(padding: const EdgeInsets.all(12),
           child: Column(children: [
             ListTile(
               leading: const Icon(Icons.storefront_outlined, color: Palette.green),
               title: Text(listing['shop_name']?.toString() ?? 'Shop',
                 style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text('Seller'),
+              subtitle: const Text('Published by this shop'),
             ),
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.location_on_outlined, color: Palette.green),
               title: Text(listing['city']?.toString() ?? 'City not specified'),
-              subtitle: const Text('Published location'),
+              subtitle: const Text('Pickup city'),
             ),
           ]),
         )),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
         const Card(child: Padding(padding: EdgeInsets.all(18),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.info_outline, color: Palette.green),
@@ -1172,12 +1341,10 @@ class PublicListingDetailsScreen extends StatelessWidget {
             }
             Navigator.push(context, MaterialPageRoute(
               builder: (_) => ReservationHistoryScreen(
-                repo: BazaarData(Supabase.instance.client),
-                merchant: false),
+                repo: BazaarData(Supabase.instance.client), merchant: false),
             ));
           },
-          icon: const Icon(Icons.history),
-          label: const Text('My reservations'),
+          icon: const Icon(Icons.history), label: const Text('My reservations'),
         )),
       ]),
     ))),
