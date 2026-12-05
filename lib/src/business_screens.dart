@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'assistant_screen.dart';
 import 'adaptive_navigation.dart';
 import 'brand.dart';
 import 'data.dart';
@@ -819,6 +820,15 @@ class MorePage extends StatelessWidget {
     _MenuRow(Icons.bar_chart_rounded, 'Business reports',
       'Sales totals and product performance', onTap: () => Navigator.push(context,
         MaterialPageRoute(builder: (_) => ReportsScreen(repo: repo, shopId: business['id'].toString())))),
+    _MenuRow(Icons.question_answer_outlined, 'Yak Assistant',
+      'Ask about real sales, stock, credit, and pickup requests',
+      onTap: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => YakAssistantScreen(
+          repo: repo,
+          businessId: business['id'].toString(),
+        ),
+      )),
+    ),
     _MenuRow(Icons.auto_awesome_outlined, 'Smart insights',
       'Inventory and selling suggestions', onTap: () => Navigator.push(context,
         MaterialPageRoute(builder: (_) => InsightsScreen(repo: repo, shopId: business['id'].toString())))),
