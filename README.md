@@ -93,6 +93,35 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
 
 
+## Yak Assistant — Smart Insights Preview (v0.3)
+
+**More → Yak Assistant** lets an authenticated shop owner ask a limited set of questions and see answers grounded in **the shop's actual Supabase records**:
+
+- **Today's revenue and sale count** (day boundary: Asia/Karachi).
+- **Sales in the rolling last seven days.**
+- **Best-selling products** over that seven-day window (units sold).
+- **Low-stock and restock checks** using available stock = physical stock minus confirmed pickup holds.
+- **Net outstanding customer credit** across the full ledger (no customer names or phone numbers returned).
+- **Pending pickup reservations** and a read-only business overview.
+
+These are **deterministic, rule-based analyses**, not generative AI. The interface displays this limitation. Unsupported questions get guidance rather than invented answers. The assistant cannot modify stock, create sales, or update credit. Conversation turns are kept only in widget memory and are cleared on refresh.
+
+The backend is the `assistant_shop_metrics(uuid)` **SECURITY INVOKER** PostgreSQL function. It validates `auth.uid()` and business ownership, inherits the caller's RLS, and returns aggregated metrics without customer PII. Only authenticated clients may execute it.
+
+The migration `supabase/migrations/20261205143000_assistant_metrics.sql` **has been applied** to the dedicated YakBazaar project. **Do not rerun it there.** SQL authentication checks rejected another user and verified summary values against stored sales and credit. Existing shop and sales data were not changed.
+
+### Future real LLM integration (not yet enabled)
+
+For an actual model-backed Yak Assistant, add a **separate hosted Dart backend** that:
+
+1. Accepts a Supabase access token, validates it server-side, identifies the merchant and verifies shop ownership.
+2. Runs only approved read-only business tools and passes minimal aggregated data to the model.
+3. Keeps AI-provider API keys, rate limits, model budget caps, and audit logs **on the server**, never in Flutter or the public GitHub repository.
+4. Requires an explicit user confirmation for all proposed write actions, and executes them via existing secured RPCs — the model never writes arbitrary SQL.
+5. Handles prompt injection, unavailable model endpoints, authorization failures and incorrect suggested actions with safe fallbacks.
+
+An AI provider, model and secure hosting have not been connected yet, and no model API costs have been incurred. This preview can be used for the Dart-only exam project while model deployment is evaluated separately.
+
 ## Merchant-confirmed pickup reservations (v0.2)
 
 - **Customers:** Open a published listing, sign in or create a free account, select quantity (1–20), request pickup, and track the request under **My reservations**.
