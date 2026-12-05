@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -185,7 +186,6 @@ Future<void> _handle(
 }
 
 Future<void> _reply(HttpResponse response, int status, Object body) async {
-  if (response.headers.sent) return;
   response.statusCode = status;
   response.write(jsonEncode(body));
   await response.close();
