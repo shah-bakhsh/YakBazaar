@@ -6,6 +6,7 @@ import 'adaptive_navigation.dart';
 import 'brand.dart';
 import 'data.dart';
 import 'rules.dart';
+import 'reservation_screens.dart';
 
 class BusinessShell extends StatefulWidget {
   const BusinessShell({super.key, required this.shop, required this.repo,
@@ -807,6 +808,14 @@ class MorePage extends StatelessWidget {
     const Text('More for your business', style: TextStyle(
       fontSize: 24, fontWeight: FontWeight.w900, color: Palette.ink)),
     const SizedBox(height: 18),
+    _MenuRow(Icons.event_available_outlined, 'Pickup requests',
+      'Confirm, decline, and complete customer reservations',
+      onTap: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => ReservationHistoryScreen(
+          repo: repo, merchant: true, businessId: business['id'].toString(),
+        ),
+      )),
+    ),
     _MenuRow(Icons.bar_chart_rounded, 'Business reports',
       'Sales totals and product performance', onTap: () => Navigator.push(context,
         MaterialPageRoute(builder: (_) => ReportsScreen(repo: repo, shopId: business['id'].toString())))),
@@ -995,7 +1004,24 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   void search(String text) { query = text; setState(load); }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('YakBazaar Market')),
+    appBar: AppBar(title: const Text('YakBazaar Market'),
+      actions: [
+        IconButton(
+          tooltip: 'My reservations',
+          icon: const Icon(Icons.event_note_outlined),
+          onPressed: () {
+            if (Supabase.instance.client.auth.currentUser == null) {
+              toast(context, 'Sign in to view reservations.');
+              return;
+            }
+            Navigator.push(context, MaterialPageRoute(
+              builder: (_) => ReservationHistoryScreen(
+                repo: widget.repo, merchant: false),
+            ));
+          },
+        ),
+      ]),
+
     body: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
       TextField(onSubmitted: search,
         textInputAction: TextInputAction.search,
@@ -1088,12 +1114,51 @@ class PublicListingDetailsScreen extends StatelessWidget {
             Icon(Icons.info_outline, color: Palette.green),
             SizedBox(width: 12),
             Expanded(child: Text(
-              'Availability is not confirmed by this listing. '
-              'The published price may have changed. '
-              'Reservation and online checkout are not yet supported. ',
+              'A request is not a confirmed order. The shop will verify '
+              'availability. Pay cash only when you collect the item; '
+              'YakBazaar does not process online payments.',
               style: TextStyle(color: Palette.ink, height: 1.5),
             )),
           ]),
+        )),
+        const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          icon: const Icon(Icons.event_available_outlined),
+          label: const Text('Request pickup reservation'),
+          onPressed: () async {
+            final client = Supabase.instance.client;
+            if (client.auth.currentUser == null) {
+              toast(context, 'Sign in first to reserve a product.');
+              return;
+            }
+            final sent = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.white,
+              builder: (_) => ReservationRequestSheet(
+                repo: BazaarData(client), listing: listing),
+            );
+            if (sent == true && context.mounted) {
+              toast(context, 'Request sent. The shop must confirm it before pickup.');
+            }
+          },
+        )),
+        const SizedBox(height: 8),
+        Center(child: TextButton.icon(
+          onPressed: () {
+            if (Supabase.instance.client.auth.currentUser == null) {
+              toast(context, 'Sign in to view your reservations.');
+              return;
+            }
+            Navigator.push(context, MaterialPageRoute(
+              builder: (_) => ReservationHistoryScreen(
+                repo: BazaarData(Supabase.instance.client),
+                merchant: false),
+            ));
+          },
+          icon: const Icon(Icons.history),
+          label: const Text('My reservations'),
         )),
       ]),
     ))),
