@@ -9,9 +9,10 @@ import 'data.dart';
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
-  void _openMarket(BuildContext context) => Navigator.push(context,
+  void _openMarket(BuildContext context, {bool demo = false}) => Navigator.push(context,
     MaterialPageRoute(builder: (_) => MarketplaceScreen(
       repo: BazaarData(Supabase.instance.client),
+      initialDemo: demo,
     )));
 
   @override
@@ -66,7 +67,7 @@ class WelcomeScreen extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: () => _openMarket(context),
                         icon: const Icon(Icons.shopping_bag_outlined),
-                        label: const Text('Browse public marketplace')),
+                        label: const Text('Browse local products')),
                       OutlinedButton.icon(
                         onPressed: () => Navigator.push(context,
                           MaterialPageRoute(builder: (_) => const AuthScreen(register: true))),
@@ -74,6 +75,11 @@ class WelcomeScreen extends StatelessWidget {
                         label: const Text('Create my shop')),
                     ]),
                     const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => _openMarket(context, demo: true),
+                      icon: const Icon(Icons.collections_outlined),
+                      label: const Text('Explore the demo catalog'),
+                    ),
                     TextButton.icon(
                       onPressed: () => Navigator.push(context,
                         MaterialPageRoute(builder: (_) => const AuthScreen(register: true))),
@@ -145,29 +151,27 @@ class _ShowcasePanel extends StatelessWidget {
       const Text('Find products and the people behind them.',
         style: TextStyle(color: Color(0xFFEAF6F0), fontSize: 14)),
       const SizedBox(height: 22),
-      Wrap(spacing: 8, runSpacing: 8, children: const [
-        _ShowcaseChip(Icons.devices_other_outlined, 'Electronics'),
-        _ShowcaseChip(Icons.checkroom_outlined, 'Fashion'),
-        _ShowcaseChip(Icons.kitchen_outlined, 'Home'),
-        _ShowcaseChip(Icons.shopping_basket_outlined, 'Essentials'),
+      Row(children: [
+        for (final asset in [
+          'assets/demo/headphones.webp',
+          'assets/demo/mugs.webp',
+        ])
+          Expanded(child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: AspectRatio(
+                aspectRatio: 1.2,
+                child: Image.asset(asset, fit: BoxFit.cover,
+                  excludeFromSemantics: true),
+              ),
+            ),
+          )),
       ]),
-      const SizedBox(height: 12),
-      const Text('Categories are examples; marketplace listings come from real shops.',
-        style: TextStyle(color: Color(0xFFCEEEE3), fontSize: 11)),
+      const SizedBox(height: 10),
+      const Text('Preview from the demo catalog',
+        style: TextStyle(color: Color(0xFFCEEEE3), fontSize: 12)),
     ]),
-  );
-}
-
-class _ShowcaseChip extends StatelessWidget {
-  const _ShowcaseChip(this.icon, this.label);
-  final IconData icon;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Chip(
-    avatar: Icon(icon, size: 18, color: Palette.green),
-    backgroundColor: Colors.white,
-    side: BorderSide.none,
-    label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
   );
 }
 
