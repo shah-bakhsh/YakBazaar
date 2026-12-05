@@ -11,7 +11,7 @@ void main() {
 
     expect(find.textContaining('Real AI model'), findsOneWidget);
     expect(find.textContaining('Dart server'), findsOneWidget);
-    expect(find.textContaining('read-only'), findsOneWidget);
+    expect(find.textContaining('Read-only'), findsOneWidget);
     expect(find.textContaining('API key'), findsOneWidget);
   });
 }
