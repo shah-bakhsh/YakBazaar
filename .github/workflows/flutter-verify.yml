@@ -21,7 +21,9 @@ jobs:
       - name: Fetch dependencies
         run: flutter pub get
       - name: Validate Azure deployment shell commands
-        run: bash -n tool/deploy_azure_containerapps.sh
+        run: |
+          bash -n tool/deploy_azure_containerapps.sh
+          bash -n tool/check_azure_containerapp_regions.sh
       - name: Analyze Dart
         run: flutter analyze
       - name: Analyze standalone Dart server
