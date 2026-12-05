@@ -398,44 +398,104 @@ class _CreateShopScreenState extends State<CreateShopScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(actions: [TextButton(onPressed: () => Supabase.instance.client.auth.signOut(),
-      child: const Text('Sign out'))]),
-    body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460),
-        child: Form(key: form, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const BrandMark(size: 68), const SizedBox(height: 22),
-          const Text('Tell us about your shop',
-            style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Palette.ink)),
-          const SizedBox(height: 8),
-          const Text('Just a few details and your workspace is ready.',
-            style: TextStyle(color: Palette.muted)),
-          const SizedBox(height: 30),
-          TextFormField(controller: name,
-            decoration: const InputDecoration(labelText: 'Shop name',
-              prefixIcon: Icon(Icons.storefront_outlined)),
-            validator: (value) => (value?.trim().length ?? 0) < 2
-              ? 'Please enter your shop name' : null),
-          const SizedBox(height: 15),
-          TextFormField(controller: city,
-            decoration: const InputDecoration(labelText: 'City',
-              prefixIcon: Icon(Icons.location_city_outlined)),
-            validator: (value) => (value?.trim().isEmpty ?? true) ? 'City is required' : null),
-          const SizedBox(height: 15),
-          TextFormField(controller: phone, keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Shop phone (optional)',
-              prefixIcon: Icon(Icons.phone_outlined))),
-          const SizedBox(height: 26),
-          SizedBox(width: double.infinity, child: ElevatedButton(
-            onPressed: saving ? null : save,
-            child: Text(saving ? 'Opening workspace...' : 'Open my business workspace'))),
-          const SizedBox(height: 12),
-          SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: saving ? null : () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => MarketplaceScreen(repo: widget.repo))),
-            icon: const Icon(Icons.storefront_outlined),
-            label: const Text('I am a customer · Browse YakBazaar Market'))),
-        ])),
+    appBar: AppBar(
+      title: const Text('Create your shop'),
+      actions: [TextButton.icon(
+        onPressed: () => Supabase.instance.client.auth.signOut(),
+        icon: const Icon(Icons.logout_outlined, size: 18),
+        label: const Text('Sign out'))]),
+    body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 740),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(key: form, child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(23),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Palette.green, Color(0xFF217D5E)]),
+                borderRadius: BorderRadius.circular(24)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const BrandMark(size: 57),
+                const SizedBox(height: 20),
+                const Text('STEP 1 OF 3 · GET STARTED',
+                  style: TextStyle(color: Color(0xFFFFDBB3),
+                    fontWeight: FontWeight.w900, fontSize: 11,
+                    letterSpacing: 1)),
+                const SizedBox(height: 9),
+                const Text('Your shop starts here.',
+                  style: TextStyle(color: Colors.white,
+                    fontSize: 29, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                const Text('Create your workspace, add products, '
+                  'then choose what to publish to local customers.',
+                  style: TextStyle(color: Color(0xFFEAF8F0), height: 1.5)),
+                const SizedBox(height: 16),
+                const Wrap(spacing: 7, runSpacing: 7, children: [
+                  Chip(label: Text('1 · Shop details')),
+                  Chip(label: Text('2 · Add products')),
+                  Chip(label: Text('3 · Publish listings')),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 24),
+            const Text('Tell us about your business',
+              style: TextStyle(fontWeight: FontWeight.w900,
+                fontSize: 23, color: Palette.ink)),
+            const SizedBox(height: 7),
+            const Text('Customers see your shop name and city in public listings. '
+              'Your phone is optional.',
+              style: TextStyle(color: Palette.muted, height: 1.5)),
+            const SizedBox(height: 21),
+            TextFormField(
+              controller: name,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Shop name',
+                hintText: 'The name customers know',
+                prefixIcon: Icon(Icons.storefront_outlined)),
+              validator: (value) => (value?.trim().length ?? 0) < 2
+                ? 'Enter a shop name with at least 2 characters' : null),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: city,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'City',
+                prefixIcon: Icon(Icons.location_city_outlined)),
+              validator: (value) => (value?.trim().isEmpty ?? true)
+                ? 'City is required' : null),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: phone, keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Business phone (optional)',
+                prefixIcon: Icon(Icons.phone_outlined))),
+            const SizedBox(height: 24),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              onPressed: saving ? null : save,
+              icon: saving
+                ? const SizedBox(width: 18, height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.arrow_forward_rounded),
+              label: Text(saving ? 'Opening your shop...' : 'Create shop workspace'))),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: saving ? null : () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) =>
+                  MarketplaceScreen(repo: widget.repo))),
+              icon: const Icon(Icons.shopping_bag_outlined),
+              label: const Text('Browse the marketplace instead'))),
+            const SizedBox(height: 14),
+            const Text('Only one shop per account is supported in this release. '
+              'You can update your shop details later.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Palette.muted)),
+          ],
+        )),
       ),
     ))),
   );
