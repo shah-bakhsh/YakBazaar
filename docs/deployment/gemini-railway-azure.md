@@ -46,7 +46,9 @@ just by committing this guide.
 4. Set **Variables**: `AI_PROVIDER=gemini`,
    `GEMINI_MODEL=gemini-3.1-flash-lite`, `GEMINI_API_KEY` as a
    private secret, `HOST=0.0.0.0`, `ALLOWED_ORIGINS` to the EXACT web
-   frontend origin (localhost is intentionally rejected for hosted mode),
+   frontend origin. For a laptop development test, use
+   `ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080`;
+   replace these with your real HTTPS frontend before public launch.
    and optionally `PORT=8088`. Do not configure service-role keys.
 5. Enable **Networking → Generate Domain**. Require HTTPS; Railway provides
    it for generated domains.
@@ -54,7 +56,7 @@ just by committing this guide.
    `{"status":"ok","model_configured":true,"mode":"read_only"}`
    for the configured provider (other fields may also appear).
 7. Restart the Flutter web client with:
-   `flutter run -d chrome --dart-define=YAK_AI_SERVER_URL=https://YOUR-SERVICE.up.railway.app`
+   `flutter run -d chrome --web-port=8080 --dart-define=YAK_AI_SERVER_URL=https://YOUR-SERVICE.up.railway.app`
 8. Sign in as the *actual shop owner*, open **More → Yak Assistant · AI model**
    and test a verified sales question. Test that a second account is denied.
 9. Review usage, trial limits, billing and spending alerts before enabling
