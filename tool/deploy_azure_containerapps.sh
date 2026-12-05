@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploy YakBazaar's Dart + Gemini backend to Azure Container Apps.
+# Deploy YakBazaar's Dart + Gemini backend from GitHub Container Registry.
+# GitHub Actions builds the image. Azure does NOT create an ACR or build sources.
 # PREVIEW by default; cloud creation only with an explicit --apply.
 set -euo pipefail
 
@@ -8,8 +9,16 @@ cd "$(dirname "$0")/.."
 RESOURCE_GROUP="${AZURE_RG:-rg-yakbazaar-ai}"
 APP_NAME="${AZURE_APP:-yakbazaar-ai-dev}"
 APP_ENV="${AZURE_ENV:-yakbazaar-ai-env}"
-LOCATION="${AZURE_LOCATION:-eastus}"
+LOCATION="${AZURE_LOCATION:-malaysiawest}"
 WEB_ORIGIN="${AZURE_WEB_ORIGIN:-http://localhost:8080}"
+IMAGE="${YAK_AI_IMAGE:-ghcr.io/shah-bakhsh/yakbazaar-ai:latest}"
+
+# Prevent typos or untrusted image substitution in the guided deployment.
+if [[ "$IMAGE" != ghcr.io/shah-bakhsh/yakbazaar-ai:* ]]; then
+  echo "Unsupported Docker image: $IMAGE"
+  echo "Expected ghcr.io/shah-bakhsh/yakbazaar-ai:<published-tag>"
+  exit 2
+fi
 
 if ! command -v az >/dev/null 2>&1; then
   echo "Azure CLI is not installed."
@@ -27,14 +36,16 @@ az account show --query '{name:name,state:state}' -o table
 
 echo
 echo "YakBazaar AI deployment settings:"
-printf '  Resource group:  %s\n  Container app:   %s\n  Environment:     %s\n  Azure region:    %s\n  Frontend origin: %s\n' \
-  "$RESOURCE_GROUP" "$APP_NAME" "$APP_ENV" "$LOCATION" "$WEB_ORIGIN"
+printf '  Resource group:  %s\n  Container app:   %s\n  Environment:     %s\n  Azure region:    %s\n  Frontend origin: %s\n  Image:           %s\n' \
+  "$RESOURCE_GROUP" "$APP_NAME" "$APP_ENV" "$LOCATION" "$WEB_ORIGIN" "$IMAGE"
 echo
 
 if [[ "${1:-}" != "--apply" ]]; then
   echo "PREVIEW ONLY. No Azure resources were created."
+  echo "This script pulls a GitHub-built image; it does NOT create an Azure ACR."
+  echo "Make the GHCR package public if its first published version is private."
   echo "The real deployment may use student credits or incur charges,"
-  echo "including container registry, environment logs and container usage."
+  echo "including container usage and any existing Azure services."
   echo "Verify available Azure for Students credits, location and quotas first."
   echo "To deploy intentionally, run: bash tool/deploy_azure_containerapps.sh --apply"
   exit 0
@@ -54,94 +65,71 @@ fi
 echo "Installing/upgrading Azure Container Apps CLI extension..."
 az extension add --name containerapp --upgrade --yes
 
-echo "Registering Azure Container Apps provider..."
-az provider register --namespace Microsoft.App --wait
-
-# 'az containerapp up --source .' builds the Dart Dockerfile in an Azure
-# Container Registry (ACR). Student subscriptions may not have the ACR
-# resource provider registered by default. Register it before ACR creation;
-# provider registration itself creates no registry.
-echo "Checking Azure Container Registry provider registration..."
-acr_state="$(az provider show --namespace Microsoft.ContainerRegistry \
-  --query registrationState -o tsv)"
-if [[ "$acr_state" != "Registered" ]]; then
-  echo "Registering Microsoft.ContainerRegistry (current state: $acr_state)..."
-  if ! az provider register --namespace Microsoft.ContainerRegistry --wait; then
-    echo "Azure refused Container Registry provider registration."
-    echo "This may require subscription Owner/Contributor rights, or"
-    echo "Microsoft support if Azure for Students restricts this service."
-    echo "No Docker build or Container App was attempted by this invocation."
-    exit 1
-  fi
-fi
-acr_state="$(az provider show --namespace Microsoft.ContainerRegistry \
-  --query registrationState -o tsv)"
-if [[ "$acr_state" != "Registered" ]]; then
-  echo "Container Registry provider state is still: $acr_state."
-  echo "The Azure container build must wait until it is Registered."
+# IMPORTANT: Do not use 'az containerapp up --source .'. That forces an ACR
+# build, and Azure Container Registry is NOT available in Malaysia West.
+# Instead, use an image that GitHub Actions has ALREADY pushed to GHCR.
+if ! az group show --name "$RESOURCE_GROUP" >/dev/null 2>&1; then
+  echo "Missing resource group $RESOURCE_GROUP."
+  echo "Expected your previously created YakBazaar Azure resource group."
   exit 1
 fi
-echo "Container Registry provider is Registered."
 
-# The Azure for Students subscription may restrict Log Analytics locations.
-# Creating an environment without Log Analytics avoids the *automatic* workspace
-# creation that the default 'az containerapp up' command tries first.
-# Azure region policy STILL applies to the Container Apps environment itself.
-if ! az group show --name "$RESOURCE_GROUP" >/dev/null 2>&1; then
-  echo "Creating new YakBazaar-only resource group..."
-  az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
-fi
-
-if az containerapp env show \
-    --resource-group "$RESOURCE_GROUP" \
+if ! az containerapp env show --resource-group "$RESOURCE_GROUP" \
     --name "$APP_ENV" >/dev/null 2>&1; then
-  echo "Reusing existing Container Apps environment: $APP_ENV"
-  state="$(az containerapp env show --resource-group "$RESOURCE_GROUP" \
-      --name "$APP_ENV" --query 'properties.provisioningState' -o tsv)"
-  if [[ "$state" != "Succeeded" ]]; then
-    echo "Existing environment state is $state; fix or remove this failed"
-    echo "YakBazaar-only environment before trying again."
-    exit 1
-  fi
-else
-  echo "Creating Container Apps environment WITHOUT Log Analytics workspace..."
-  if ! az containerapp env create \
-      --resource-group "$RESOURCE_GROUP" \
-      --name "$APP_ENV" \
-      --location "$LOCATION" \
-      --logs-destination none; then
-    echo "Azure rejected environment creation. Check the student's allowed"
-    echo "deployment regions in Azure Policy > Assignments, then retry with:"
-    echo "AZURE_LOCATION=<permitted-region> bash tool/deploy_azure_containerapps.sh --apply"
-    echo "No app was deployed. Do not assume the resource group is empty."
-    exit 1
-  fi
+  echo "Missing Container Apps environment $APP_ENV."
+  echo "Do not recreate it blindly; investigate the existing resources."
+  exit 1
 fi
 
-echo "Deploying YakBazaar's Dockerfile into this existing environment..."
-az containerapp up \
-  --name "$APP_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  --location "$LOCATION" \
-  --environment "$APP_ENV" \
-  --source . \
-  --ingress external \
-  --target-port 8088
+env_state="$(az containerapp env show \
+  --resource-group "$RESOURCE_GROUP" --name "$APP_ENV" \
+  --query 'properties.provisioningState' -o tsv)"
+if [[ "$env_state" != "Succeeded" ]]; then
+  echo "Container Apps environment is not ready (state: $env_state)."
+  exit 1
+fi
 
-echo "Applying scale-to-zero, small CPU/memory and safe environment defaults..."
-az containerapp update \
-  --name "$APP_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  --min-replicas 0 \
-  --max-replicas 1 \
-  --cpu 0.25 \
-  --memory 0.5Gi \
-  --set-env-vars \
-    AI_PROVIDER=gemini \
-    GEMINI_MODEL=gemini-3.1-flash-lite \
-    HOST=0.0.0.0 \
-    PORT=8088 \
-    "ALLOWED_ORIGINS=$WEB_ORIGIN"
+echo "Using existing Container Apps environment: $APP_ENV"
+echo "Using prebuilt GitHub image: $IMAGE"
+echo "No new Azure Container Registry is needed."
+
+# Public GitHub packages can be pulled anonymously. If the first package is
+# private, make it public in GitHub's package visibility settings BEFORE this.
+if az containerapp show --resource-group "$RESOURCE_GROUP" \
+    --name "$APP_NAME" >/dev/null 2>&1; then
+  echo "Updating existing YakBazaar Container App (without building sources)..."
+  az containerapp update \
+    --resource-group "$RESOURCE_GROUP" \
+    --name "$APP_NAME" \
+    --image "$IMAGE" \
+    --min-replicas 0 --max-replicas 1 \
+    --cpu 0.25 --memory 0.5Gi \
+    --set-env-vars \
+      AI_PROVIDER=gemini \
+      GEMINI_MODEL=gemini-3.1-flash-lite \
+      HOST=0.0.0.0 \
+      PORT=8088 \
+      "ALLOWED_ORIGINS=$WEB_ORIGIN" \
+    --output table
+else
+  echo "Creating YakBazaar Container App directly from prebuilt image..."
+  az containerapp create \
+    --resource-group "$RESOURCE_GROUP" \
+    --name "$APP_NAME" \
+    --environment "$APP_ENV" \
+    --image "$IMAGE" \
+    --ingress external \
+    --target-port 8088 \
+    --min-replicas 0 --max-replicas 1 \
+    --cpu 0.25 --memory 0.5Gi \
+    --env-vars \
+      AI_PROVIDER=gemini \
+      GEMINI_MODEL=gemini-3.1-flash-lite \
+      HOST=0.0.0.0 \
+      PORT=8088 \
+      "ALLOWED_ORIGINS=$WEB_ORIGIN" \
+    --output table
+fi
 
 FQDN="$(az containerapp show \
   --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
