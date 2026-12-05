@@ -54,6 +54,7 @@ void main() {
     expect(find.text('Rs 2500.00'), findsOneWidget);
     expect(find.textContaining('Availability is not confirmed'), findsOneWidget);
     expect(find.text('Buy now'), findsNothing);
+    expect(find.text('Request pickup reservation'), findsOneWidget);
   });
 
   testWidgets('small screens use labeled bottom navigation', (tester) async {
