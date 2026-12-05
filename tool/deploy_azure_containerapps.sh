@@ -54,11 +54,45 @@ fi
 echo "Installing/upgrading Azure Container Apps CLI extension..."
 az extension add --name containerapp --upgrade --yes
 
-echo "Registering Azure providers (may require subscription permission)..."
+echo "Registering Azure Container Apps provider..."
 az provider register --namespace Microsoft.App --wait
-az provider register --namespace Microsoft.OperationalInsights --wait
 
-echo "Deploying YakBazaar's EXISTING Dockerfile (no Gemini key in image)..."
+# The Azure for Students subscription may restrict Log Analytics locations.
+# Creating an environment without Log Analytics avoids the *automatic* workspace
+# creation that the default 'az containerapp up' command tries first.
+# Azure region policy STILL applies to the Container Apps environment itself.
+if ! az group show --name "$RESOURCE_GROUP" >/dev/null 2>&1; then
+  echo "Creating new YakBazaar-only resource group..."
+  az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+fi
+
+if az containerapp env show \
+    --resource-group "$RESOURCE_GROUP" \
+    --name "$APP_ENV" >/dev/null 2>&1; then
+  echo "Reusing existing Container Apps environment: $APP_ENV"
+  state="$(az containerapp env show --resource-group "$RESOURCE_GROUP" \
+      --name "$APP_ENV" --query 'properties.provisioningState' -o tsv)"
+  if [[ "$state" != "Succeeded" ]]; then
+    echo "Existing environment state is $state; fix or remove this failed"
+    echo "YakBazaar-only environment before trying again."
+    exit 1
+  fi
+else
+  echo "Creating Container Apps environment WITHOUT Log Analytics workspace..."
+  if ! az containerapp env create \
+      --resource-group "$RESOURCE_GROUP" \
+      --name "$APP_ENV" \
+      --location "$LOCATION" \
+      --logs-destination none; then
+    echo "Azure rejected environment creation. Check the student's allowed"
+    echo "deployment regions in Azure Policy > Assignments, then retry with:"
+    echo "AZURE_LOCATION=<permitted-region> bash tool/deploy_azure_containerapps.sh --apply"
+    echo "No app was deployed. Do not assume the resource group is empty."
+    exit 1
+  fi
+fi
+
+echo "Deploying YakBazaar's Dockerfile into this existing environment..."
 az containerapp up \
   --name "$APP_NAME" \
   --resource-group "$RESOURCE_GROUP" \
