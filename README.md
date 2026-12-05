@@ -87,10 +87,22 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Sales, sale items, stock deduction, and credit charges commit atomically. Selling more than available stock raises an error and rolls back the entire sale.
 - Reports are limited to **the latest 300 sales** and customer credit display to **the latest 400 credit entries**. This is an early-access limitation: implement paginated or server-side aggregate reporting for larger businesses.
 - Inventory editing directly sets stock; a production inventory system should add audit trails and reconciliation events.
-- Marketplace is **public product discovery only**, not online payments, reservations, delivery or live purchasing. Published listings are a snapshot, refreshed on re-publish, and can be unpublished by archiving the product.
+- Marketplace supports **public product discovery and authenticated pickup reservation requests**, but not online payments, delivery or instant purchases. Published listings are a snapshot, refreshed on re-publish, and can be unpublished by archiving the product.
 - Smart Insights are rule-based low-stock suggestions; no AI model, OCR, voice assistant, or forecasting service has been connected.
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
+
+
+## Merchant-confirmed pickup reservations (v0.2)
+
+- **Customers:** Open a published listing, sign in or create a free account, select quantity (1–20), request pickup, and track the request under **My reservations**.
+- **Merchants:** Open **More → Pickup requests**, confirm/reject pending requests, cancel a confirmed request to release held stock, or mark a pickup complete **only after cash payment and item handover**.
+- Confirmation atomically holds stock in the new `products.reserved_stock` counter. The existing POS `record_sale` function excludes reserved units from ordinary sales. Completing a cash pickup atomically creates one sale and sale item and reduces both stock and held quantity; repeated completion is rejected.
+- Database migration `supabase/migrations/20261205110000_market_reservations.sql` has already been applied to the dedicated YakBazaar Supabase project. **Do not rerun it there.** The original shop and transactions remain intact.
+- Reservation table has RLS. Customers can view their own requests; merchants can see requests for their business. Client users cannot directly change reservation rows. Database RPCs enforce permission checks and legal state transitions.
+- Pickup reservations are **not paid online**. No automatic expiration or delivery workflow exists yet. The customer requests pickup; merchants must explicitly confirm.
+- The schema uses a single-SKU reservation. Multiple products per reservation and full customer profile/contact verification are outside this milestone.
+- There is no claim of a full real-two-account end-to-end test until the customer and merchant flows are run on actual devices/accounts.
 
 ## Official branding and HCI
 
@@ -99,7 +111,7 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - Tagline: **Every Shop Digital. Every Customer Connected.**
 - Material 3 with visible input labels, readable text, clear feedback, safe archive confirmation, and ≥48px primary buttons.
 - Merchants use mobile bottom navigation or a desktop navigation rail. Public visitors can browse *published listings* without registering; protected business data still requires an authorized account.
-- Additional product-detail, reservation, multi-role staff, model-backed AI, and accessibility testing are staged later; do not describe them as working yet.
+- Multi-role staff management, model-backed AI, automatic notifications, reservation expiry, and formal accessibility testing are staged later; do not describe them as working yet.
 - Upgrade plan: `docs/superpowers/plans/2026-12-04-yakbazaar-hci-upgrade.md`.
 
 ## Roadmap

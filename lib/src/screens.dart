@@ -61,6 +61,13 @@ class WelcomeScreen extends StatelessWidget {
                   label: const Text('Browse public marketplace'),
                 )),
                 const SizedBox(height: 10),
+                SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const AuthScreen(register: true))),
+                  icon: const Icon(Icons.person_add_alt_outlined),
+                  label: const Text('Create a free customer account'),
+                )),
+                const SizedBox(height: 10),
                 SizedBox(width: double.infinity, child: TextButton(
                   onPressed: () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const AuthScreen(register: false))),
@@ -301,6 +308,12 @@ class _CreateShopScreenState extends State<CreateShopScreen> {
           SizedBox(width: double.infinity, child: ElevatedButton(
             onPressed: saving ? null : save,
             child: Text(saving ? 'Opening workspace...' : 'Open my business workspace'))),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: saving ? null : () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => MarketplaceScreen(repo: widget.repo))),
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('I am a customer · Browse YakBazaar Market'))),
         ])),
       ),
     ))),
