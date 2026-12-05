@@ -38,8 +38,11 @@ just by committing this guide.
 2. Select `shah-bakhsh/YakBazaar` and deployment branch
    `feat/gemini-railway-deploy` for testing. Do not deploy `main`;
    the feature PRs have not been merged.
-3. Railway detects root `Dockerfile`; `railway.toml` sets
-   `GET /healthz` readiness and restart policy.
+3. Railway detects the root `Dockerfile`. In **Settings → Deploy**, set
+   the **Healthcheck Path** to `/healthz`, and configure a restart policy.
+   As of December 2026 Railway **deprecated `railway.toml` for new services**;
+   do not rely on old Config as Code. You can later migrate to Railway IaC
+   through `railway config init` / `railway config plan`.
 4. Set **Variables**: `AI_PROVIDER=gemini`,
    `GEMINI_MODEL=gemini-3.1-flash-lite`, `GEMINI_API_KEY` as a
    private secret, `HOST=0.0.0.0`, `ALLOWED_ORIGINS` to the EXACT web
@@ -68,7 +71,9 @@ subscription's permissions and usage limits. Confirm Azure for Students
 eligibility and price in the portal before creating resources.
 
 With the Azure CLI installed, an active Azure subscription, and
-`az login` completed:
+`az login` completed, **first check out `feat/gemini-railway-deploy`** in
+this local repository so Azure builds the correct feature code. Run the
+command from the YakBazaar repository root:
 
 ```bash
 az account show --query '{name:name,id:id}' -o table
@@ -79,15 +84,15 @@ az containerapp up \
   --resource-group rg-yakbazaar-ai \
   --location eastus \
   --environment yakbazaar-ai-env \
-  --repo https://github.com/shah-bakhsh/YakBazaar \
+  --source . \
   --ingress external \
   --target-port 8088
 ```
 
 **Important:** Depending on Azure CLI version and repo permissions,
 `containerapp up --repo` may create the resource group/environment,
-request GitHub authorization, and set up CI. Before running it, verify the
-right subscription, permitted location, branch `feat/gemini-railway-deploy`,
+request a container registry and build the local source. Before running it,
+verify the right subscription, permitted location, branch `feat/gemini-railway-deploy`,
 billing, and environment; this example is guidance, not an executed command.
 Do **not** paste keys into a terminal command or shell history. In
 **Azure Portal → Container App → Secrets**, create
