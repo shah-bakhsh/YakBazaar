@@ -92,6 +92,18 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
 
+
+## Merchant-confirmed pickup reservations (v0.2)
+
+- **Customers:** Open a published listing, sign in or create a free account, select quantity (1–20), request pickup, and track the request under **My reservations**.
+- **Merchants:** Open **More → Pickup requests**, confirm/reject pending requests, cancel a confirmed request to release held stock, or mark a pickup complete **only after cash payment and item handover**.
+- Confirmation atomically holds stock in the new `products.reserved_stock` counter. The existing POS `record_sale` function excludes reserved units from ordinary sales. Completing a cash pickup atomically creates one sale and sale item and reduces both stock and held quantity; repeated completion is rejected.
+- Database migration `supabase/migrations/20261205110000_market_reservations.sql` has already been applied to the dedicated YakBazaar Supabase project. **Do not rerun it there.** The original shop and transactions remain intact.
+- Reservation table has RLS. Customers can view their own requests; merchants can see requests for their business. Client users cannot directly change reservation rows. Database RPCs enforce permission checks and legal state transitions.
+- Pickup reservations are **not paid online**. No automatic expiration or delivery workflow exists yet. The customer requests pickup; merchants must explicitly confirm.
+- The schema uses a single-SKU reservation. Multiple products per reservation and full customer profile/contact verification are outside this milestone.
+- There is no claim of a full real-two-account end-to-end test until the customer and merchant flows are run on actual devices/accounts.
+
 ## Official branding and HCI
 
 - **Yak Green:** `#0B5D47` primary; **Yak Orange:** `#FF7A00` secondary; **Baloch Red:** `#8B1E2D` cultural accent; **Sandy Beige:** `#F5E9D9`; **Cloud White:** `#FFFFFF`.
