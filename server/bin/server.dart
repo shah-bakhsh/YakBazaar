@@ -99,7 +99,7 @@ Future<void> main() async {
   final server = await HttpServer.bind(host, port);
   stdout.writeln('Yak Assistant Dart API listening on '
       '${server.address.address}:${server.port}; '
-      '${provider} model mode ${configured ? 'configured' : 'not configured'}');
+      '$provider model mode ${configured ? 'configured' : 'not configured'}');
 
   await for (final request in server) {
     // Handle each request independently without blocking other users.
