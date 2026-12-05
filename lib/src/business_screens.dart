@@ -376,14 +376,15 @@ class _ProductEditorState extends State<ProductEditor> {
       final photo = await ImagePicker().pickImage(source: ImageSource.gallery,
         maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       if (photo == null) return;
-      final type = productPhotoContentType(photo.name);
-      if (type == null) {
-        if (mounted) toast(context, 'Select a JPG, PNG or WebP photograph.');
-        return;
-      }
       final bytes = await photo.readAsBytes();
       if (bytes.isEmpty || bytes.length > maxProductImageBytes) {
         if (mounted) toast(context, 'Use an image smaller than 4 MB.');
+        return;
+      }
+      final type = detectProductPhotoMime(bytes);
+      if (type == null) {
+        if (mounted) toast(context,
+          'Only genuine JPG, PNG and WebP images are supported.');
         return;
       }
       if (!mounted) return;
