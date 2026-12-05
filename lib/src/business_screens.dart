@@ -1361,6 +1361,31 @@ class PublicListingDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Product details')),
+    bottomNavigationBar: SafeArea(child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 9, 20, 12),
+      child: SizedBox(width: double.infinity, child: FilledButton.icon(
+          icon: const Icon(Icons.event_available_outlined),
+          label: const Text('Request pickup reservation'),
+          onPressed: () async {
+            final client = Supabase.instance.client;
+            if (client.auth.currentUser == null) {
+              toast(context, 'Sign in first to reserve a product.');
+              return;
+            }
+            final sent = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.white,
+              builder: (_) => ReservationRequestSheet(
+                repo: BazaarData(client), listing: listing),
+            );
+            if (sent == true && context.mounted) {
+              toast(context, 'Request sent. The shop must confirm it before pickup.');
+            }
+          },
+        )),
+    )),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 780),
       child: ListView(padding: const EdgeInsets.all(20), children: [
@@ -1414,28 +1439,6 @@ class PublicListingDetailsScreen extends StatelessWidget {
           ]),
         )),
         const SizedBox(height: 12),
-        SizedBox(width: double.infinity, child: FilledButton.icon(
-          icon: const Icon(Icons.event_available_outlined),
-          label: const Text('Request pickup reservation'),
-          onPressed: () async {
-            final client = Supabase.instance.client;
-            if (client.auth.currentUser == null) {
-              toast(context, 'Sign in first to reserve a product.');
-              return;
-            }
-            final sent = await showModalBottomSheet<bool>(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              backgroundColor: Colors.white,
-              builder: (_) => ReservationRequestSheet(
-                repo: BazaarData(client), listing: listing),
-            );
-            if (sent == true && context.mounted) {
-              toast(context, 'Request sent. The shop must confirm it before pickup.');
-            }
-          },
-        )),
         const SizedBox(height: 8),
         Center(child: TextButton.icon(
           onPressed: () {
