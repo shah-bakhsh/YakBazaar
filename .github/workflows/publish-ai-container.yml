@@ -70,6 +70,17 @@ jobs:
           docker push ghcr.io/shah-bakhsh/yakbazaar-ai:latest
           docker push "ghcr.io/shah-bakhsh/yakbazaar-ai:sha-$SHA"
 
+      - name: Verify anonymous pull for Azure Container Apps
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          docker image rm ghcr.io/shah-bakhsh/yakbazaar-ai:latest >/dev/null 2>&1 || true
+          echo "Testing GHCR pull without GitHub credentials..."
+          if ! docker pull ghcr.io/shah-bakhsh/yakbazaar-ai:latest; then
+            echo "::error::GHCR package is not publicly pullable. In GitHub: Profile -> Packages -> yakbazaar-ai -> Package settings -> Change visibility -> Public; then rerun the workflow."
+            exit 1
+          fi
+
       - name: Show image and Azure next step
         run: |
           echo '### Container published' >> "$GITHUB_STEP_SUMMARY"
