@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:yakbazaar/src/business_screens.dart';
 import 'package:yakbazaar/src/data.dart';
 
-class _TestBazaarData extends BazaarData {
-  _TestBazaarData() : super(SupabaseClient('https://test.example', 'test-key'));
-
+class _TestBazaarData extends Fake implements BazaarData {
   int calls = 0;
 
   @override
@@ -30,7 +27,6 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(360, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final repo = _TestBazaarData();
-      addTearDown(repo.db.dispose);
       await tester.pumpWidget(
         MaterialApp(home: MarketplaceScreen(repo: repo, initialDemo: true)),
       );
