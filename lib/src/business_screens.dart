@@ -229,7 +229,9 @@ class _ProductsPageState extends State<ProductsPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = widget.repo.products(id);
+  void load() {
+    future = widget.repo.products(id);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> edit([Map<String, dynamic>? product]) async {
@@ -546,11 +548,13 @@ class _SalesPageState extends State<SalesPage> {
   String get businessId => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([
-    widget.repo.products(businessId),
-    widget.repo.customers(businessId),
-    widget.repo.sales(businessId),
-  ]);
+  void load() {
+    future = Future.wait([
+      widget.repo.products(businessId),
+      widget.repo.customers(businessId),
+      widget.repo.sales(businessId),
+    ]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> newSale(List<Map<String, dynamic>> products,
@@ -753,7 +757,9 @@ class _CustomersPageState extends State<CustomersPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  void load() {
+    future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> addCustomer() async {
@@ -1165,7 +1171,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     super.dispose();
   }
 
-  void load() => future = widget.repo.marketplace(search: query);
+  void load() {
+    future = widget.repo.marketplace(search: query);
+  }
   void search(String text) => setState(() {
     query = text.trim();
     category = 'All';
