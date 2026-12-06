@@ -53,8 +53,15 @@ class _PhotoFallback extends StatelessWidget {
   const _PhotoFallback();
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, bounds) {
+    final labelHeight = MediaQuery.textScalerOf(context).scale(14);
+    if (bounds.maxWidth < 100 || bounds.maxHeight < 52 + labelHeight * 2) {
+      return const Center(child: FittedBox(child: Icon(
+        Icons.inventory_2_outlined, size: 26, color: Palette.red,
+        semanticLabel: 'Product photo unavailable',
+      )));
+    }
+    return Center(child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -66,8 +73,8 @@ class _PhotoFallback extends StatelessWidget {
             color: Palette.red, fontWeight: FontWeight.w700),
           textAlign: TextAlign.center),
       ],
-    ),
-  );
+    ));
+  });
 }
 
 /// Inspect signatures rather than trusting a browser-supplied file extension.

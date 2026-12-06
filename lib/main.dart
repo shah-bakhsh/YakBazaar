@@ -101,7 +101,9 @@ class _AppGateState extends State<AppGate> {
   }
 
   void reloadBusiness() {
-    setState(() => businessFuture = repo.myBusiness());
+    setState(() {
+      businessFuture = repo.myBusiness();
+    });
   }
 
   @override

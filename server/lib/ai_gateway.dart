@@ -308,9 +308,17 @@ class AssistantGateway {
       throw const GatewayException(503,
         'Gemini API key is not authorized. Check server configuration.');
     }
+    if (response.status == 404) {
+      throw const GatewayException(503,
+        'The configured Gemini model is unavailable. Use shop insights while the model is updated.');
+    }
+    if (response.status >= 500) {
+      throw const GatewayException(503,
+        'Gemini is temporarily unavailable. Try again or open shop insights.');
+    }
     if (response.status != 200) {
       throw const GatewayException(502,
-        'Gemini could not complete this request. Verify the model and API access.');
+        'Gemini declined the request. Try another question or open shop insights.');
     }
     final candidates = _items(_object(response.body)['candidates']);
     if (candidates.isEmpty || candidates.length != 1) {

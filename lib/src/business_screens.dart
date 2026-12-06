@@ -229,7 +229,9 @@ class _ProductsPageState extends State<ProductsPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = widget.repo.products(id);
+  void load() {
+    future = widget.repo.products(id);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> edit([Map<String, dynamic>? product]) async {
@@ -264,7 +266,7 @@ class _ProductsPageState extends State<ProductsPage> {
             action: search.isEmpty ? ElevatedButton(onPressed: () => edit(),
               child: const Text('Add a product')) : null);
           return RefreshIndicator(onRefresh: () async { refresh(); await future; },
-            child: ListView.builder(itemCount: products.length, itemBuilder: (context, index) {
+            child: ListView.builder(itemCount: products.length, itemBuilder: (rowContext, index) {
               final p = products[index];
               final low = isLowStock(asCount(p['stock']), asCount(p['min_stock']));
               return Card(child: ListTile(
@@ -308,9 +310,16 @@ class _ProductsPageState extends State<ProductsPage> {
                       }
                     }
                   } catch (error) {
-                    debugPrint('Product action failed: $error');
+                    final action = choice == 'publish' ? 'publish' : 'archive';
+                    final code = error is PostgrestException ? error.code : null;
+                    final hint = switch (code) {
+                      '42501' || 'PGRST301' => 'Sign in again with the shop owner account.',
+                      '23503' => 'Refresh inventory and select the product again.',
+                      '23514' || '23502' => 'Check the product name, category and price.',
+                      _ => 'Refresh inventory and check your connection.',
+                    };
                     if (context.mounted) toast(context,
-                      'That action could not be completed. Please try again.');
+                      'Could not $action this product. $hint${code == null ? '' : ' ($code)'}');
                   }
                 }, itemBuilder: (_) => const [
                   PopupMenuItem(value: 'edit', child: Text('Edit product')),
@@ -443,10 +452,9 @@ class _ProductEditorState extends State<ProductEditor> {
             style: const TextStyle(fontSize: 25,
               fontWeight: FontWeight.w900, color: Palette.ink)),
           const SizedBox(height: 7),
-          const Text('Give shoppers a clear photo and accurate details.',
-            style: TextStyle(color: Palette.muted)),
           const SizedBox(height: 18),
-          SizedBox(height: 180, child: pickedBytes != null
+          if (pickedBytes != null || (imageUrl?.isNotEmpty ?? false))
+            SizedBox(height: 140, child: pickedBytes != null
             ? ClipRRect(borderRadius: BorderRadius.circular(18),
                 child: Image.memory(pickedBytes!, fit: BoxFit.cover))
             : ProductPhoto(url: imageUrl)),
@@ -467,7 +475,7 @@ class _ProductEditorState extends State<ProductEditor> {
                 icon: const Icon(Icons.delete_outline, size: 18),
                 label: const Text('Remove photo'))),
           const SizedBox(height: 5),
-          const Text('JPG, PNG or WebP · Maximum 4 MB · Real product photos only',
+          const Text('Optional · JPG, PNG or WebP · Up to 4 MB',
             style: TextStyle(color: Palette.muted, fontSize: 12)),
           const SizedBox(height: 17),
           _field(name, 'Product name', requiredField: true),
@@ -540,11 +548,13 @@ class _SalesPageState extends State<SalesPage> {
   String get businessId => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([
-    widget.repo.products(businessId),
-    widget.repo.customers(businessId),
-    widget.repo.sales(businessId),
-  ]);
+  void load() {
+    future = Future.wait([
+      widget.repo.products(businessId),
+      widget.repo.customers(businessId),
+      widget.repo.sales(businessId),
+    ]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> newSale(List<Map<String, dynamic>> products,
@@ -621,6 +631,9 @@ class _SaleEditorState extends State<SaleEditor> {
   @override
   void dispose() { discount.dispose(); super.dispose(); }
 
+  int available(Map<String, dynamic> product) =>
+      asCount(product['stock']) - asCount(product['reserved_stock']);
+
   double get subtotal {
     return widget.products.fold<double>(0, (sum, product) {
       final qty = cart[product['id'].toString()] ?? 0;
@@ -631,7 +644,7 @@ class _SaleEditorState extends State<SaleEditor> {
   Future<void> save() async {
     if (cart.isEmpty || saving) return;
     final discountValue = double.tryParse(discount.text.trim());
-    if (discountValue == null || discountValue < 0 || discountValue > subtotal) {
+    if (discountValue == null || !discountValue.isFinite || discountValue < 0 || discountValue > subtotal) {
       toast(context, 'Enter a valid discount within the sale total.'); return;
     }
     if (paymentMethod == 'credit' && customerId == null) {
@@ -643,7 +656,7 @@ class _SaleEditorState extends State<SaleEditor> {
         'product_id': entry.key, 'quantity': entry.value,
       }).toList();
       await widget.repo.recordSale(widget.shopId, items: items,
-        customerId: customerId, discount: discountValue,
+        customerId: paymentMethod == 'credit' ? customerId : null, discount: discountValue,
         paymentMethod: paymentMethod);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -661,10 +674,12 @@ class _SaleEditorState extends State<SaleEditor> {
         const SizedBox(height: 9),
         Expanded(child: ListView(children: [
           const SectionHeading('Choose products'),
-          for (final product in widget.products) if (asCount(product['stock']) > 0)
+          if (!widget.products.any((p) => available(p) > 0))
+            const Text('All stock is sold or reserved for pickup.'),
+          for (final product in widget.products) if (available(product) > 0)
             Card(child: ListTile(
               title: Text(product['name'].toString()),
-              subtitle: Text('${formatMoney(asMoney(product['price']))} · ${product['stock']} available'),
+              subtitle: Text('${formatMoney(asMoney(product['price']))} · ${available(product)} available'),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(tooltip: 'Decrease quantity', icon: const Icon(Icons.remove_circle_outline),
                   onPressed: (cart[product['id'].toString()] ?? 0) == 0 ? null : () {
@@ -676,7 +691,7 @@ class _SaleEditorState extends State<SaleEditor> {
                   }),
                 Text('${cart[product['id'].toString()] ?? 0}'),
                 IconButton(tooltip: 'Increase quantity', icon: const Icon(Icons.add_circle_outline),
-                  onPressed: (cart[product['id'].toString()] ?? 0) >= asCount(product['stock'])
+                  onPressed: (cart[product['id'].toString()] ?? 0) >= available(product)
                     ? null : () => setState(() {
                       final key = product['id'].toString();
                       cart[key] = (cart[key] ?? 0) + 1;
@@ -703,7 +718,7 @@ class _SaleEditorState extends State<SaleEditor> {
                 style: TextStyle(color: Palette.red))),
           ],
           const SizedBox(height: 12),
-          TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          TextField(controller: discount, onChanged: (_) => setState(() {}), keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Discount (Rs)')),
           const SizedBox(height: 12),
         ])),
@@ -742,7 +757,9 @@ class _CustomersPageState extends State<CustomersPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  void load() {
+    future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> addCustomer() async {
@@ -819,12 +836,13 @@ class _CustomerEditorState extends State<CustomerEditor> {
     } finally { if (mounted) setState(() => saving = false); }
   }
   @override
-  Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(
+  Widget build(BuildContext context) => SingleChildScrollView(padding: EdgeInsets.only(
     left: 20, right: 20, top: 24, bottom: MediaQuery.viewInsetsOf(context).bottom + 24),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [const Text('Add customer', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 20),
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
+        TextField(controller: name, textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Full name')),
         const SizedBox(height: 12),
         TextField(controller: phone, keyboardType: TextInputType.phone,
           decoration: const InputDecoration(labelText: 'Phone (optional)')),
@@ -1153,7 +1171,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     super.dispose();
   }
 
-  void load() => future = widget.repo.marketplace(search: query);
+  void load() {
+    future = widget.repo.marketplace(search: query);
+  }
   void search(String text) => setState(() {
     query = text.trim();
     category = 'All';
@@ -1486,18 +1506,20 @@ Widget _listingPhoto(
   Map<String, dynamic> listing, {
   required bool demo,
   required double radius,
+  BoxFit fit = BoxFit.cover,
 }) {
   if (!demo) {
     return ProductPhoto(
       url: listing['image_url']?.toString(),
       borderRadius: radius,
+      fit: fit,
     );
   }
   return ClipRRect(
     borderRadius: BorderRadius.circular(radius),
     child: Image.asset(
       listing['image_asset'] as String,
-      fit: BoxFit.cover,
+      fit: fit,
       semanticLabel: 'Illustrative photo of ${listing['name']}',
     ),
   );
@@ -1630,14 +1652,16 @@ class PublicListingDetailsScreen extends StatelessWidget {
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              AspectRatio(
-                aspectRatio: demo ? 1 : 1.7,
-                child: _listingPhoto(listing, demo: demo, radius: 24),
-              ),
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: LayoutBuilder(builder: (context, bounds) {
+            final wide = bounds.maxWidth >= 760;
+            final photo = AspectRatio(
+              aspectRatio: 1,
+              child: _listingPhoto(listing, demo: demo, radius: 20, fit: BoxFit.contain),
+            );
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               if (demo) ...[
                 const SizedBox(height: 14),
                 const Text(
@@ -1764,8 +1788,21 @@ class PublicListingDetailsScreen extends StatelessWidget {
                     label: const Text('My reservations'),
                   ),
                 ),
-            ],
-          ),
+              ],
+            );
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                if (wide)
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: photo),
+                    const SizedBox(width: 32),
+                    Expanded(child: details),
+                  ])
+                else ...[photo, details],
+              ],
+            );
+          }),
         ),
       ),
     ),

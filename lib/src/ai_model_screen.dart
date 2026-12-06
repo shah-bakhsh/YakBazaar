@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'ai_model_client.dart';
+import 'assistant_screen.dart';
+import 'data.dart';
 import 'brand.dart';
 
 const _defaultAiServerUrl = String.fromEnvironment(
@@ -62,6 +64,7 @@ class _YakModelAssistantScreenState extends State<YakModelAssistantScreen> {
   final _conversation = <_AnswerTurn>[];
   bool _loading = false;
   String? _error;
+  bool _offerInsights = false;
 
   static const prompts = [
     'Explain my sales today',
@@ -97,6 +100,7 @@ class _YakModelAssistantScreenState extends State<YakModelAssistantScreen> {
       return;
     }
     setState(() {
+      _offerInsights = false;
       _loading = true;
       _error = null;
     });
@@ -113,7 +117,11 @@ class _YakModelAssistantScreenState extends State<YakModelAssistantScreen> {
       });
     } on YakModelException catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      setState(() {
+        _error = error.message;
+        _offerInsights = true;
+        _controller.text = question;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -245,8 +253,19 @@ class _YakModelAssistantScreenState extends State<YakModelAssistantScreen> {
                             color: Palette.red),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(_error!,
-                              style: const TextStyle(color: Palette.ink)),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(_error!, style: const TextStyle(color: Palette.ink)),
+                              if (_offerInsights)
+                                TextButton(
+                                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                                    builder: (_) => YakAssistantScreen(
+                                      businessId: widget.businessId,
+                                      repo: BazaarData(Supabase.instance.client),
+                                    ),
+                                  )),
+                                  child: const Text('Open shop insights'),
+                                ),
+                            ]),
                           ),
                           IconButton(
                             tooltip: 'Dismiss error',
