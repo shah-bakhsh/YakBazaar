@@ -39,6 +39,13 @@ void main() {
     expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
   });
 
+  testWidgets('inventory thumbnail fits its 52 pixel slot', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body:
+      SizedBox.square(dimension: 52, child: ProductPhoto()))));
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Product photo unavailable'), findsOneWidget);
+  });
+
   testWidgets('insecure product image address is not fetched', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: SizedBox(
