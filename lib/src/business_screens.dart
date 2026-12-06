@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -336,7 +337,8 @@ class _ProductsPageState extends State<ProductsPage> {
 
 class ProductEditor extends StatefulWidget {
   const ProductEditor({super.key, required this.repo, required this.businessId,
-    this.product});
+    this.product, this.picker});
+  final ImagePicker? picker;
   final BazaarData repo;
   final String businessId;
   final Map<String, dynamic>? product;
@@ -354,6 +356,7 @@ class _ProductEditorState extends State<ProductEditor> {
   String? imageUrl;
   bool saving = false;
   bool picking = false;
+  String? photoError;
 
   @override
   void initState() {
@@ -379,22 +382,24 @@ class _ProductEditorState extends State<ProductEditor> {
     super.dispose();
   }
 
-  Future<void> pickPhoto() async {
+  Future<void> pickPhoto(ImageSource source) async {
     if (picking || saving) return;
-    setState(() => picking = true);
+    setState(() {
+      picking = true;
+      photoError = null;
+    });
     try {
-      final photo = await ImagePicker().pickImage(source: ImageSource.gallery,
+      final photo = await (widget.picker ?? ImagePicker()).pickImage(source: source,
         maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       if (photo == null) return;
       final bytes = await photo.readAsBytes();
       if (bytes.isEmpty || bytes.length > maxProductImageBytes) {
-        if (mounted) toast(context, 'Use an image smaller than 4 MB.');
+        if (mounted) setState(() => photoError = 'Choose a photo up to 4 MB.');
         return;
       }
       final type = detectProductPhotoMime(bytes);
       if (type == null) {
-        if (mounted) toast(context,
-          'Only genuine JPG, PNG and WebP images are supported.');
+        if (mounted) setState(() => photoError = 'Choose a JPG, PNG or WebP photo.');
         return;
       }
       if (!mounted) return;
@@ -406,22 +411,26 @@ class _ProductEditorState extends State<ProductEditor> {
       });
     } catch (error) {
       debugPrint('Image picker failed: $error');
-      if (mounted) toast(context, 'Could not open the photo library.');
+      if (mounted) setState(() => photoError = source == ImageSource.camera
+        ? 'Could not open the camera. Check camera access or choose a saved photo.'
+        : 'Could not open your photos. Try choosing the file again.');
     } finally {
       if (mounted) setState(() => picking = false);
     }
   }
 
   Future<void> save() async {
-    if (!form.currentState!.validate() || saving) return;
+    if (picking || saving || !form.currentState!.validate()) return;
     setState(() => saving = true);
     try {
       var savedImageUrl = imageUrl;
-      if (pickedBytes != null) {
+      if (pickedBytes != null && savedImageUrl == null) {
         savedImageUrl = await widget.repo.uploadProductPhoto(
           widget.businessId, pickedBytes!,
           contentType: pickedContentType!,
           extension: pickedExtension!);
+        imageUrl = savedImageUrl;
+        if (mounted) setState(() => photoError = null);
       }
       await widget.repo.saveProduct(widget.businessId,
         id: widget.product?['id']?.toString(),
@@ -430,6 +439,10 @@ class _ProductEditorState extends State<ProductEditor> {
         stock: int.parse(stock.text), minStock: int.parse(minStock.text),
         description: description.text, imageUrl: savedImageUrl);
       if (mounted) Navigator.pop(context, true);
+    } on StorageException catch (error) {
+      if (mounted) setState(() => photoError = error.statusCode == '403'
+        ? 'Photo upload was denied. Sign in as the owner of this shop and retry.'
+        : 'The photo upload failed. Check your connection and tap Save product to retry.');
     } catch (error) {
       debugPrint('Could not save merchant product: $error');
       if (mounted) toast(context,
@@ -459,14 +472,26 @@ class _ProductEditorState extends State<ProductEditor> {
                 child: Image.memory(pickedBytes!, fit: BoxFit.cover))
             : ProductPhoto(url: imageUrl)),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: saving || picking ? null : pickPhoto,
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: Text(picking ? 'Opening photos...' : 'Choose product photo')),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: saving || picking ? null : () => pickPhoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(picking ? 'Opening picker…' : 'Choose product photo')),
+            if (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS)
+              OutlinedButton.icon(
+                onPressed: saving || picking ? null : () => pickPhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take photo')),
+          ]),
+          if (photoError != null)
+            Semantics(liveRegion: true, child: Text(photoError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error))),
           if (pickedBytes != null || (imageUrl?.isNotEmpty ?? false))
             Align(alignment: Alignment.centerRight,
               child: TextButton.icon(
                 onPressed: saving ? null : () => setState(() {
+                  photoError = null;
                   pickedBytes = null;
                   pickedContentType = null;
                   pickedExtension = null;
