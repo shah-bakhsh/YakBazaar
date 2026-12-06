@@ -114,3 +114,25 @@ jobs:
           assert info['model_configured'] is False
           assert info['mode'] == 'read_only'
           PY
+
+  web-photo-chooser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build product editor browser test
+        run: |
+          flutter create --platforms=web --org com.yakbazaar --project-name yakbazaar .
+          flutter build web --target=tool/photo_picker_test/main.dart
+      - name: Open the Chrome file chooser and preview a photo with mouse and touch
+        run: |
+          npm install --prefix "$RUNNER_TEMP/photo-test" playwright-core@1.57.0
+          python3 -m http.server 8087 --bind 127.0.0.1 --directory build/web >/tmp/photo-test-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8087/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/photo-test/node_modules" node tool/photo_picker_test/check.cjs
