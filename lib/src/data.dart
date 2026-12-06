@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'business_onboarding.dart';
@@ -52,18 +54,48 @@ class BazaarData {
     String? id, required String name, required String category,
     String? sku, required double price, required double cost,
     required int stock, required int minStock,
+    String description = '', String? imageUrl,
   }) async {
     final payload = {
       'business_id': businessId, 'name': name.trim(),
       'category': category.trim().isEmpty ? 'General' : category.trim(),
       'sku': (sku?.trim().isEmpty ?? true) ? null : sku!.trim(),
       'price': price, 'cost': cost, 'stock': stock, 'min_stock': minStock,
+      'description': description.trim().isEmpty ? null : description.trim(),
+      'image_url': imageUrl,
     };
     if (id == null) {
       await db.from('products').insert(payload);
     } else {
       await db.from('products').update(payload).eq('id', id).eq('business_id', businessId);
+      // Keep a previously published storefront listing in sync with edits.
+      await db.from('market_listings').update({
+        'name': name.trim(),
+        'price': price,
+        'category': category.trim().isEmpty ? 'General' : category.trim(),
+        'description': description.trim().isEmpty ? null : description.trim(),
+        'image_url': imageUrl,
+      }).eq('product_id', id).eq('business_id', businessId);
     }
+  }
+
+  /// Uploads a real merchant photograph to an owner-scoped Supabase folder.
+  /// The storage.objects INSERT policy verifies ownership of the shop.
+  Future<String> uploadProductPhoto(String businessId, Uint8List bytes, {
+    required String contentType, required String extension,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+      throw ArgumentError('Product photo must be between 1 byte and 4 MB.');
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].contains(contentType)) {
+      throw ArgumentError('Use a JPG, PNG or WebP product photograph.');
+    }
+    final path = '$userId/$businessId/'
+      '${DateTime.now().toUtc().microsecondsSinceEpoch}-${bytes.length}.$extension';
+    const bucket = 'yakbazaar-product-images';
+    await db.storage.from(bucket).uploadBinary(path, bytes,
+      fileOptions: FileOptions(contentType: contentType, upsert: false));
+    return db.storage.from(bucket).getPublicUrl(path);
   }
 
   Future<void> archiveProduct(String businessId, String productId) async {
@@ -122,7 +154,11 @@ class BazaarData {
     final data = {
       'business_id': business['id'], 'product_id': product['id'],
       'shop_name': business['name'], 'city': business['city'],
-      'name': product['name'], 'price': product['price'], 'published': true,
+      'name': product['name'], 'price': product['price'],
+      'category': product['category'] ?? 'General',
+      'description': product['description'],
+      'image_url': product['image_url'],
+      'published': true,
     };
     await db.from('market_listings').upsert(data, onConflict: 'product_id');
   }

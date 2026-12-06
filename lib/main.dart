@@ -41,7 +41,7 @@ class YakBazaarApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'YakBazaar Business',
+        title: 'YakBazaar',
         theme: yakTheme(),
         home: const AppGate(),
       );
@@ -101,7 +101,9 @@ class _AppGateState extends State<AppGate> {
   }
 
   void reloadBusiness() {
-    setState(() => businessFuture = repo.myBusiness());
+    setState(() {
+      businessFuture = repo.myBusiness();
+    });
   }
 
   @override
@@ -129,7 +131,11 @@ class _AppGateState extends State<AppGate> {
           ));
         }
         final shop = snapshot.data;
-        if (shop == null) return CreateShopScreen(repo: repo, onCreated: reloadBusiness);
+        if (shop == null) {
+          // A customer account is a first-class experience. Joining YakBazaar
+          // must never require becoming a merchant.
+          return CustomerHomeScreen(repo: repo, onShopCreated: reloadBusiness);
+        }
         return BusinessShell(shop: shop, repo: repo, onBusinessUpdated: reloadBusiness);
       },
     );

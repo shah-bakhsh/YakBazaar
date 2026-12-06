@@ -2,7 +2,7 @@
 
 **An early-access Flutter + Dart business app for local merchants.** Built with the official YakBazaar green/orange identity, Supabase Authentication, PostgreSQL, row-level security, and transactional sales.
 
-> **Status:** First implementation / starter release, **not production certified**. Real end-to-end testing, app signing, backup/recovery, accounting reconciliation, and business-user pilots are required before public release. An optional model-backed Dart gateway is implemented but not deployed; Smart Insights remains rule-based.
+> **Status:** First implementation / starter release, **not production certified**. Real end-to-end testing, app signing, backup/recovery, accounting reconciliation, and business-user pilots are required before public release. An optional Gemini/OpenAI model-backed Dart gateway is implemented but not deployed; Smart Insights remains rule-based.
 
 ## Included screens
 
@@ -92,6 +92,24 @@ Verify in Supabase Table Editor that changes are actually persisted and RLS prev
 - No offline write queue, payment gateway, invoice PDF generator, push notifications, production backups, support tooling, or Play Store release is included.
 - Never store sensitive customer IDs/CNICs or payment details unless truly necessary, with lawful collection, proper authorization, and data retention controls.
 
+
+## Gemini free-tier integration and cloud deployment (development)
+
+The Dart AI backend now supports **Gemini 3.1 Flash-Lite** through a
+server-only `GEMINI_API_KEY`. To run it locally:
+`bash tool/run_ai_server.sh` prompts privately for the key.
+OpenAI remains optional with `AI_PROVIDER=openai`.
+
+For Railway or Azure Container Apps, follow
+[the dedicated deployment guide](docs/deployment/gemini-railway-azure.md).
+The Dockerfile is built and smoke-tested in CI. Hosted deployment is **not
+complete** until a connected cloud account, private Gemini API key, HTTPS URL
+and authorized merchant request are verified.
+
+**Privacy:** Free-tier Gemini may use submitted content to improve Google's
+products. YakBazaar filters customer personal details before model requests,
+but shop revenue totals can still be commercially sensitive; evaluate the
+provider terms before processing real customer/business data.
 
 ## Yak Assistant — Genuine LLM integration (v0.4, local/opt-in)
 

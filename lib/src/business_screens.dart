@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,8 +8,13 @@ import 'ai_model_screen.dart';
 import 'adaptive_navigation.dart';
 import 'brand.dart';
 import 'data.dart';
+import 'demo_catalog.dart';
 import 'rules.dart';
 import 'reservation_screens.dart';
+import 'product_media.dart';
+import 'photo_input_stub.dart' if (dart.library.js_interop) 'photo_input_web.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 
 class BusinessShell extends StatefulWidget {
   const BusinessShell({super.key, required this.shop, required this.repo,
@@ -225,7 +231,9 @@ class _ProductsPageState extends State<ProductsPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = widget.repo.products(id);
+  void load() {
+    future = widget.repo.products(id);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> edit([Map<String, dynamic>? product]) async {
@@ -260,14 +268,13 @@ class _ProductsPageState extends State<ProductsPage> {
             action: search.isEmpty ? ElevatedButton(onPressed: () => edit(),
               child: const Text('Add a product')) : null);
           return RefreshIndicator(onRefresh: () async { refresh(); await future; },
-            child: ListView.builder(itemCount: products.length, itemBuilder: (context, index) {
+            child: ListView.builder(itemCount: products.length, itemBuilder: (rowContext, index) {
               final p = products[index];
               final low = isLowStock(asCount(p['stock']), asCount(p['min_stock']));
               return Card(child: ListTile(
                 onTap: () => edit(p),
-                leading: CircleAvatar(backgroundColor: const Color(0xFFFFEDE4),
-                  child: Icon(low ? Icons.warning_amber : Icons.inventory_2_outlined,
-                    color: Palette.red)),
+                leading: SizedBox(width: 52, height: 52,
+                  child: ProductPhoto(url: p['image_url']?.toString(), borderRadius: 10)),
                 title: Text(p['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${p['category']} · ${asCount(p['stock'])} in stock${low ? ' · LOW' : ''}'),
                 trailing: PopupMenuButton<String>(onSelected: (choice) async {
@@ -305,9 +312,16 @@ class _ProductsPageState extends State<ProductsPage> {
                       }
                     }
                   } catch (error) {
-                    debugPrint('Product action failed: $error');
+                    final action = choice == 'publish' ? 'publish' : 'archive';
+                    final code = error is PostgrestException ? error.code : null;
+                    final hint = switch (code) {
+                      '42501' || 'PGRST301' => 'Sign in again with the shop owner account.',
+                      '23503' => 'Refresh inventory and select the product again.',
+                      '23514' || '23502' => 'Check the product name, category and price.',
+                      _ => 'Refresh inventory and check your connection.',
+                    };
                     if (context.mounted) toast(context,
-                      'That action could not be completed. Please try again.');
+                      'Could not $action this product. $hint${code == null ? '' : ' ($code)'}');
                   }
                 }, itemBuilder: (_) => const [
                   PopupMenuItem(value: 'edit', child: Text('Edit product')),
@@ -321,8 +335,11 @@ class _ProductsPageState extends State<ProductsPage> {
   );
 }
 
+
 class ProductEditor extends StatefulWidget {
-  const ProductEditor({super.key, required this.repo, required this.businessId, this.product});
+  const ProductEditor({super.key, required this.repo, required this.businessId,
+    this.product, this.picker});
+  final ImagePicker? picker;
   final BazaarData repo;
   final String businessId;
   final Map<String, dynamic>? product;
@@ -332,8 +349,16 @@ class ProductEditor extends StatefulWidget {
 
 class _ProductEditorState extends State<ProductEditor> {
   final form = GlobalKey<FormState>();
-  late final TextEditingController name, category, sku, price, cost, stock, minStock;
+  late final TextEditingController name, category, sku, price, cost, stock,
+      minStock, description;
+  Uint8List? pickedBytes;
+  String? pickedContentType;
+  String? pickedExtension;
+  String? imageUrl;
   bool saving = false;
+  bool picking = false;
+  String? photoError;
+
   @override
   void initState() {
     super.initState();
@@ -345,55 +370,180 @@ class _ProductEditorState extends State<ProductEditor> {
     cost = TextEditingController(text: p['cost']?.toString() ?? '0');
     stock = TextEditingController(text: p['stock']?.toString() ?? '0');
     minStock = TextEditingController(text: p['min_stock']?.toString() ?? '5');
+    description = TextEditingController(text: p['description']?.toString() ?? '');
+    imageUrl = p['image_url']?.toString();
   }
+
   @override
   void dispose() {
-    for (final c in [name, category, sku, price, cost, stock, minStock]) { c.dispose(); }
+    for (final c in [name, category, sku, price, cost, stock, minStock,
+      description]) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  Future<void> pickPhoto(ImageSource source, {Future<XFile?> Function()? readFile}) async {
+    if (picking || saving) return;
+    setState(() {
+      picking = true;
+      photoError = null;
+    });
+    try {
+      final photo = readFile != null
+          ? await readFile()
+          : await (widget.picker ?? ImagePicker()).pickImage(source: source,
+              maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      if (photo == null) return;
+      final bytes = await photo.readAsBytes();
+      if (bytes.isEmpty || bytes.length > maxProductImageBytes) {
+        if (mounted) setState(() => photoError = 'Choose a photo up to 4 MB.');
+        return;
+      }
+      final type = detectProductPhotoMime(bytes);
+      if (type == null) {
+        if (mounted) setState(() => photoError = 'Choose a JPG, PNG or WebP photo.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        pickedBytes = bytes;
+        pickedContentType = type;
+        pickedExtension = productPhotoExtension(type);
+        imageUrl = null;
+      });
+    } catch (error) {
+      debugPrint('Image picker failed: $error');
+      if (mounted) setState(() => photoError = source == ImageSource.camera
+        ? 'Could not open the camera. Check camera access or choose a saved photo.'
+        : 'Could not open your photos. Try choosing the file again.');
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   Future<void> save() async {
-    if (!form.currentState!.validate() || saving) return;
+    if (picking || saving || !form.currentState!.validate()) return;
     setState(() => saving = true);
     try {
+      var savedImageUrl = imageUrl;
+      if (pickedBytes != null && savedImageUrl == null) {
+        savedImageUrl = await widget.repo.uploadProductPhoto(
+          widget.businessId, pickedBytes!,
+          contentType: pickedContentType!,
+          extension: pickedExtension!);
+        imageUrl = savedImageUrl;
+        if (mounted) setState(() => photoError = null);
+      }
       await widget.repo.saveProduct(widget.businessId,
         id: widget.product?['id']?.toString(),
         name: name.text, category: category.text, sku: sku.text,
         price: double.parse(price.text), cost: double.parse(cost.text),
-        stock: int.parse(stock.text), minStock: int.parse(minStock.text));
+        stock: int.parse(stock.text), minStock: int.parse(minStock.text),
+        description: description.text, imageUrl: savedImageUrl);
       if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) toast(context, 'Could not save product: $e');
-    } finally { if (mounted) setState(() => saving = false); }
+    } on StorageException catch (error) {
+      if (mounted) setState(() => photoError = error.statusCode == '403'
+        ? 'Photo upload was denied. Sign in as the owner of this shop and retry.'
+        : 'The photo upload failed. Check your connection and tap Save product to retry.');
+    } catch (error) {
+      debugPrint('Could not save merchant product: $error');
+      if (mounted) toast(context,
+        'Could not save the product. Check your image, connection and shop permissions.');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: 20, right: 20, top: 23,
       bottom: MediaQuery.viewInsetsOf(context).bottom + 23),
-    child: SingleChildScrollView(child: Form(key: form, child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(widget.product == null ? 'New product' : 'Edit product',
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 18),
-        _field(name, 'Product name', requiredField: true),
-        _field(category, 'Category', requiredField: true),
-        _field(sku, 'SKU / barcode (optional)'),
-        Row(children: [
-          Expanded(child: _field(price, 'Selling price (Rs)', number: true)),
-          const SizedBox(width: 10),
-          Expanded(child: _field(cost, 'Cost price (Rs)', number: true)),
-        ]),
-        Row(children: [
-          Expanded(child: _field(stock, 'In stock', integer: true)),
-          const SizedBox(width: 10),
-          Expanded(child: _field(minStock, 'Low-stock alert', integer: true)),
-        ]),
-        const SizedBox(height: 12),
-        ElevatedButton(onPressed: saving ? null : save,
-          child: Text(saving ? 'Saving...' : 'Save product')),
-      ],
-    ))),
+    child: SingleChildScrollView(child: Form(key: form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.product == null ? 'Add a product' : 'Edit product',
+            style: const TextStyle(fontSize: 25,
+              fontWeight: FontWeight.w900, color: Palette.ink)),
+          const SizedBox(height: 7),
+          const SizedBox(height: 18),
+          if (pickedBytes != null || (imageUrl?.isNotEmpty ?? false))
+            SizedBox(height: 140, child: pickedBytes != null
+            ? ClipRRect(borderRadius: BorderRadius.circular(18),
+                child: Image.memory(pickedBytes!, fit: BoxFit.cover))
+            : ProductPhoto(url: imageUrl)),
+          const SizedBox(height: 8),
+          browserPhotoInput(
+            enabled: !saving && !picking,
+            onSelected: (readFile) => pickPhoto(ImageSource.gallery, readFile: readFile),
+          ) ?? OutlinedButton.icon(
+              onPressed: saving || picking ? null : () => pickPhoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(picking ? 'Opening picker…' : 'Choose product photo')),
+            if (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS)
+              browserPhotoInput(
+                enabled: !saving && !picking,
+                camera: true,
+                onSelected: (readFile) => pickPhoto(ImageSource.camera, readFile: readFile),
+              ) ?? OutlinedButton.icon(
+                onPressed: saving || picking ? null : () => pickPhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take photo')),
+          if (photoError != null)
+            Semantics(liveRegion: true, child: Text(photoError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          if (pickedBytes != null || (imageUrl?.isNotEmpty ?? false))
+            Align(alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: saving ? null : () => setState(() {
+                  photoError = null;
+                  pickedBytes = null;
+                  pickedContentType = null;
+                  pickedExtension = null;
+                  imageUrl = null;
+                }),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Remove photo'))),
+          const SizedBox(height: 5),
+          const Text('Optional · JPG, PNG or WebP · Up to 4 MB',
+            style: TextStyle(color: Palette.muted, fontSize: 12)),
+          const SizedBox(height: 17),
+          _field(name, 'Product name', requiredField: true),
+          _field(category, 'Category', requiredField: true),
+          TextFormField(controller: description,
+            maxLines: 3, maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Product description (optional)',
+              alignLabelWithHint: true),
+            validator: (value) => (value?.length ?? 0) > 500
+              ? 'Keep the description under 500 characters' : null),
+          const SizedBox(height: 12),
+          _field(sku, 'SKU / barcode (optional)'),
+          Row(children: [
+            Expanded(child: _field(price, 'Selling price (Rs)', number: true)),
+            const SizedBox(width: 10),
+            Expanded(child: _field(cost, 'Cost price (Rs)', number: true)),
+          ]),
+          Row(children: [
+            Expanded(child: _field(stock, 'In stock', integer: true)),
+            const SizedBox(width: 10),
+            Expanded(child: _field(minStock, 'Low-stock alert', integer: true)),
+          ]),
+          const SizedBox(height: 12),
+          FilledButton.icon(onPressed: saving || picking ? null : save,
+            icon: saving
+              ? const SizedBox(width: 18, height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.check_circle_outline),
+            label: Text(saving ? 'Saving product...' : 'Save product')),
+          const SizedBox(height: 10),
+        ],
+      ),
+    )),
   );
 }
 
@@ -431,11 +581,13 @@ class _SalesPageState extends State<SalesPage> {
   String get businessId => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([
-    widget.repo.products(businessId),
-    widget.repo.customers(businessId),
-    widget.repo.sales(businessId),
-  ]);
+  void load() {
+    future = Future.wait([
+      widget.repo.products(businessId),
+      widget.repo.customers(businessId),
+      widget.repo.sales(businessId),
+    ]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> newSale(List<Map<String, dynamic>> products,
@@ -512,6 +664,9 @@ class _SaleEditorState extends State<SaleEditor> {
   @override
   void dispose() { discount.dispose(); super.dispose(); }
 
+  int available(Map<String, dynamic> product) =>
+      asCount(product['stock']) - asCount(product['reserved_stock']);
+
   double get subtotal {
     return widget.products.fold<double>(0, (sum, product) {
       final qty = cart[product['id'].toString()] ?? 0;
@@ -522,7 +677,7 @@ class _SaleEditorState extends State<SaleEditor> {
   Future<void> save() async {
     if (cart.isEmpty || saving) return;
     final discountValue = double.tryParse(discount.text.trim());
-    if (discountValue == null || discountValue < 0 || discountValue > subtotal) {
+    if (discountValue == null || !discountValue.isFinite || discountValue < 0 || discountValue > subtotal) {
       toast(context, 'Enter a valid discount within the sale total.'); return;
     }
     if (paymentMethod == 'credit' && customerId == null) {
@@ -534,7 +689,7 @@ class _SaleEditorState extends State<SaleEditor> {
         'product_id': entry.key, 'quantity': entry.value,
       }).toList();
       await widget.repo.recordSale(widget.shopId, items: items,
-        customerId: customerId, discount: discountValue,
+        customerId: paymentMethod == 'credit' ? customerId : null, discount: discountValue,
         paymentMethod: paymentMethod);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -552,10 +707,12 @@ class _SaleEditorState extends State<SaleEditor> {
         const SizedBox(height: 9),
         Expanded(child: ListView(children: [
           const SectionHeading('Choose products'),
-          for (final product in widget.products) if (asCount(product['stock']) > 0)
+          if (!widget.products.any((p) => available(p) > 0))
+            const Text('All stock is sold or reserved for pickup.'),
+          for (final product in widget.products) if (available(product) > 0)
             Card(child: ListTile(
               title: Text(product['name'].toString()),
-              subtitle: Text('${formatMoney(asMoney(product['price']))} · ${product['stock']} available'),
+              subtitle: Text('${formatMoney(asMoney(product['price']))} · ${available(product)} available'),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(tooltip: 'Decrease quantity', icon: const Icon(Icons.remove_circle_outline),
                   onPressed: (cart[product['id'].toString()] ?? 0) == 0 ? null : () {
@@ -567,7 +724,7 @@ class _SaleEditorState extends State<SaleEditor> {
                   }),
                 Text('${cart[product['id'].toString()] ?? 0}'),
                 IconButton(tooltip: 'Increase quantity', icon: const Icon(Icons.add_circle_outline),
-                  onPressed: (cart[product['id'].toString()] ?? 0) >= asCount(product['stock'])
+                  onPressed: (cart[product['id'].toString()] ?? 0) >= available(product)
                     ? null : () => setState(() {
                       final key = product['id'].toString();
                       cart[key] = (cart[key] ?? 0) + 1;
@@ -594,7 +751,7 @@ class _SaleEditorState extends State<SaleEditor> {
                 style: TextStyle(color: Palette.red))),
           ],
           const SizedBox(height: 12),
-          TextField(controller: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          TextField(controller: discount, onChanged: (_) => setState(() {}), keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Discount (Rs)')),
           const SizedBox(height: 12),
         ])),
@@ -633,7 +790,9 @@ class _CustomersPageState extends State<CustomersPage> {
   String get id => widget.business['id'].toString();
   @override
   void initState() { super.initState(); load(); }
-  void load() => future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  void load() {
+    future = Future.wait([widget.repo.customers(id), widget.repo.creditEntries(id)]);
+  }
   void refresh() { setState(load); widget.onChanged(); }
 
   Future<void> addCustomer() async {
@@ -710,12 +869,13 @@ class _CustomerEditorState extends State<CustomerEditor> {
     } finally { if (mounted) setState(() => saving = false); }
   }
   @override
-  Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(
+  Widget build(BuildContext context) => SingleChildScrollView(padding: EdgeInsets.only(
     left: 20, right: 20, top: 24, bottom: MediaQuery.viewInsetsOf(context).bottom + 24),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [const Text('Add customer', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 20),
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
+        TextField(controller: name, textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Full name')),
         const SizedBox(height: 12),
         TextField(controller: phone, keyboardType: TextInputType.phone,
           decoration: const InputDecoration(labelText: 'Phone (optional)')),
@@ -857,7 +1017,7 @@ class MorePage extends StatelessWidget {
           fontWeight: FontWeight.w900, color: Palette.ink)),
         SizedBox(height: 6),
         Text('Sales and stock are recorded in your own shop account. '
-          'AI model integrations and customer checkout are not enabled in this version.',
+          'Model-backed explanations use the configured Dart API. Online payments are not offered; pickup requests need shop confirmation.',
           style: TextStyle(color: Palette.muted)),
       ]))),
     const SizedBox(height: 12),
@@ -1007,180 +1167,678 @@ class _InsightsScreenState extends State<InsightsScreen> {
   );
 }
 
+
 class MarketplaceScreen extends StatefulWidget {
-  const MarketplaceScreen({super.key, required this.repo});
+  const MarketplaceScreen({
+    super.key,
+    required this.repo,
+    this.embedded = false,
+    this.initialDemo = false,
+  });
   final BazaarData repo;
+  final bool initialDemo;
+
+  /// When inside the signed-in customer shell, avoid two nested app bars.
+  final bool embedded;
   @override
   State<MarketplaceScreen> createState() => _MarketplaceScreenState();
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
-  late Future<List<Map<String, dynamic>>> future;
+  Future<List<Map<String, dynamic>>>? future;
+  late bool demo;
+  final searchController = TextEditingController();
   String query = '';
+  String category = 'All';
+
   @override
-  void initState() { super.initState(); load(); }
-  void load() => future = widget.repo.marketplace(search: query);
-  void search(String text) { query = text; setState(load); }
+  void initState() {
+    super.initState();
+    demo = widget.initialDemo;
+    if (!demo) load();
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  void load() {
+    future = widget.repo.marketplace(search: query);
+  }
+  void search(String text) => setState(() {
+    query = text.trim();
+    category = 'All';
+    if (!demo) load();
+  });
+  void refresh() => setState(load);
+
+  void changeCatalog(bool showDemo) => setState(() {
+    demo = showDemo;
+    query = '';
+    category = 'All';
+    searchController.clear();
+    if (!demo) load();
+  });
+
+  void _reservations() {
+    if (Supabase.instance.client.auth.currentUser == null) {
+      toast(context, 'Sign in to view your reservations.');
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ReservationHistoryScreen(repo: widget.repo, merchant: false),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('YakBazaar Market'),
-      actions: [
-        IconButton(
-          tooltip: 'My reservations',
-          icon: const Icon(Icons.event_note_outlined),
-          onPressed: () {
-            if (Supabase.instance.client.auth.currentUser == null) {
-              toast(context, 'Sign in to view reservations.');
-              return;
-            }
-            Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ReservationHistoryScreen(
-                repo: widget.repo, merchant: false),
-            ));
-          },
+    appBar: widget.embedded
+        ? null
+        : AppBar(
+            title: const Text('YakBazaar Market'),
+            actions: [
+              IconButton(
+                onPressed: demo ? null : refresh,
+                tooltip: 'Refresh listings',
+                icon: const Icon(Icons.refresh_outlined),
+              ),
+              IconButton(
+                onPressed: _reservations,
+                tooltip: 'My reservations',
+                icon: const Icon(Icons.event_note_outlined),
+              ),
+            ],
+          ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1220),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _CatalogButton(
+                            label: 'Local shops',
+                            icon: Icons.storefront_outlined,
+                            selected: !demo,
+                            onPressed: () => changeCatalog(false),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _CatalogButton(
+                            label: 'Demo catalog',
+                            icon: Icons.collections_outlined,
+                            selected: demo,
+                            onPressed: () => changeCatalog(true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: searchController,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: search,
+                      decoration: InputDecoration(
+                        hintText: demo
+                            ? 'Search demo products'
+                            : 'Search local products',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (query.isNotEmpty)
+                              IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  searchController.clear();
+                                  search('');
+                                },
+                                icon: const Icon(Icons.clear),
+                              ),
+                            IconButton(
+                              tooltip: 'Search products',
+                              onPressed: () => search(searchController.text),
+                              icon: const Icon(Icons.arrow_forward),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: demo
+                    ? _catalog(demoCatalog)
+                    : FutureBuilder<List<Map<String, dynamic>>>(
+                        future: future,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError)
+                            return EmptyState(
+                              title: 'Could not load local listings',
+                              message: 'Check your connection and try again.',
+                              icon: Icons.wifi_off_outlined,
+                              action: FilledButton(
+                                onPressed: refresh,
+                                child: const Text('Try again'),
+                              ),
+                            );
+                          if (!snapshot.hasData) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          return RefreshIndicator(
+                            onRefresh: () async {
+                              refresh();
+                              try {
+                                await future;
+                              } catch (_) {
+                                // FutureBuilder shows the retry state.
+                              }
+                            },
+                            child: _catalog(snapshot.data!),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
-      ]),
+      ),
+    ),
+  );
 
-    body: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-      TextField(onSubmitted: search,
-        textInputAction: TextInputAction.search,
-        decoration: const InputDecoration(hintText: 'Find something near you',
-          prefixIcon: Icon(Icons.search), helperText: 'Press search to update results')),
-      const SizedBox(height: 10),
-      Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(future: future,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) return _futureState(snapshot, retry: () => setState(load));
-          final listings = snapshot.data!;
-          if (listings.isEmpty) return const EmptyState(
-            title: 'The marketplace is just beginning',
-            message: 'Shops can publish products from their inventory. Browse listings here when available.',
-            icon: Icons.storefront_outlined);
-          return ListView.builder(itemCount: listings.length, itemBuilder: (context, index) {
-            final p = listings[index];
-            return Card(child: ListTile(
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => PublicListingDetailsScreen(listing: p),
-              )),
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE6F1EB),
-                child: Icon(Icons.shopping_bag_outlined, color: Palette.green)),
-              title: Text(p['name']?.toString() ?? 'Product',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${p['shop_name']} · ${p['city']}',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: Column(mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(formatMoney(asMoney(p['price'])),
-                    style: const TextStyle(fontWeight: FontWeight.w800,
-                      color: Palette.green, fontSize: 13)),
-                  const Icon(Icons.chevron_right, size: 18, color: Palette.muted),
-                ]),
-            ));
-          });
-        })),
-      const Text('Product discovery only. Checkout and reservations are not enabled yet.',
-        style: TextStyle(color: Palette.muted, fontSize: 12), textAlign: TextAlign.center),
-    ])),
+  Widget _catalog(List<Map<String, dynamic>> items) {
+    final term = query.toLowerCase();
+    final all = demo && term.isNotEmpty
+        ? items
+              .where(
+                (item) => ['name', 'category', 'shop_name'].any(
+                  (key) => item[key].toString().toLowerCase().contains(term),
+                ),
+              )
+              .toList()
+        : items;
+    final categories = <String>{
+      for (final item in all)
+        if ((item['category']?.toString() ?? '').trim().isNotEmpty)
+          item['category'].toString().trim(),
+    }.toList()..sort();
+    final shown = category == 'All'
+        ? all
+        : all
+              .where((p) => p['category']?.toString().trim() == category)
+              .toList();
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                query.isEmpty
+                    ? (demo
+                          ? 'Explore the demo catalog'
+                          : 'Shop the neighborhood')
+                    : 'Results for “$query”',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: Palette.ink,
+                ),
+              ),
+            ),
+            if (!demo && widget.embedded)
+              IconButton(
+                tooltip: 'My reservations',
+                onPressed: _reservations,
+                icon: const Icon(Icons.event_available_outlined),
+              ),
+          ],
+        ),
+        if (demo)
+          const Text(
+            'Sample shops, photos and prices. Demo products are for browsing.',
+            style: TextStyle(color: Palette.muted, height: 1.4),
+          ),
+        const SizedBox(height: 6),
+        Text(
+          '${shown.length} ${shown.length == 1 ? 'product' : 'products'}',
+          style: const TextStyle(fontSize: 12, color: Palette.muted),
+        ),
+        if (categories.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final option in ['All', ...categories])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(option),
+                      selected: category == option,
+                      onSelected: (_) => setState(() => category = option),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: EmptyState(
+              title: 'No listings found',
+              message: demo
+                  ? 'Try a different product name or category.'
+                  : 'Try another search or check back for new listings.',
+              icon: Icons.storefront_outlined,
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final count = constraints.maxWidth >= 950
+                  ? 4
+                  : constraints.maxWidth >= 650
+                  ? 3
+                  : constraints.maxWidth >= 310
+                  ? 2
+                  : 1;
+              const gap = 12.0;
+              final cardWidth =
+                  (constraints.maxWidth - gap * (count - 1)) / count;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 12,
+                children: [
+                  for (final listing in shown)
+                    SizedBox(
+                      width: cardWidth,
+                      child: _MarketplaceListingCard(
+                        listing: listing,
+                        demo: demo,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PublicListingDetailsScreen(
+                              listing: listing,
+                              demo: demo,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        const SizedBox(height: 20),
+        if (!demo)
+          const Text(
+            'Request pickup from a shop. Reservations require shop confirmation; '
+            'payment is made to the shop when you collect your order.',
+            style: TextStyle(fontSize: 12, color: Palette.muted, height: 1.5),
+            textAlign: TextAlign.center,
+          ),
+      ],
+    );
+  }
+}
+
+class _CatalogButton extends StatelessWidget {
+  const _CatalogButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: selected
+        ? FilledButton.icon(
+            onPressed: onPressed,
+            icon: Icon(icon),
+            label: Text(label),
+          )
+        : OutlinedButton.icon(
+            onPressed: onPressed,
+            icon: Icon(icon),
+            label: Text(label),
+          ),
   );
 }
 
-/// Read-only public listing details; data comes exclusively from published records.
-/// Never imply that an unconfirmed listing guarantees stock or enables payment.
-class PublicListingDetailsScreen extends StatelessWidget {
-  const PublicListingDetailsScreen({super.key, required this.listing});
+Widget _listingPhoto(
+  Map<String, dynamic> listing, {
+  required bool demo,
+  required double radius,
+  BoxFit fit = BoxFit.cover,
+}) {
+  if (!demo) {
+    return ProductPhoto(
+      url: listing['image_url']?.toString(),
+      borderRadius: radius,
+      fit: fit,
+    );
+  }
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: Image.asset(
+      listing['image_asset'] as String,
+      fit: fit,
+      semanticLabel: 'Illustrative photo of ${listing['name']}',
+    ),
+  );
+}
 
+class _MarketplaceListingCard extends StatelessWidget {
+  const _MarketplaceListingCard({
+    required this.listing,
+    required this.onTap,
+    required this.demo,
+  });
+  final bool demo;
+  final Map<String, dynamic> listing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1.15,
+            child: _listingPhoto(listing, demo: demo, radius: 0),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  listing['category']?.toString() ?? 'General',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Palette.red,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  listing['name']?.toString() ?? 'Product',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Palette.ink,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatMoney(asMoney(listing['price'])),
+                  style: const TextStyle(
+                    color: Palette.green,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${listing['shop_name'] ?? 'Local shop'} · ${listing['city'] ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Palette.muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Shows published shop products and read-only demo product previews.
+class PublicListingDetailsScreen extends StatelessWidget {
+  const PublicListingDetailsScreen({
+    super.key,
+    required this.listing,
+    this.demo = false,
+  });
+  final bool demo;
   final Map<String, dynamic> listing;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Product details')),
-    body: SafeArea(child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640),
-      child: ListView(padding: const EdgeInsets.all(24), children: [
-        const Center(child: BrandMark(size: 86)),
-        const SizedBox(height: 22),
-        const Text('PUBLISHED BY A LOCAL SHOP',
-          style: TextStyle(color: Palette.green, fontWeight: FontWeight.w800,
-            fontSize: 12, letterSpacing: 1.1)),
-        const SizedBox(height: 10),
-        Text(listing['name']?.toString() ?? 'Product',
-          style: const TextStyle(color: Palette.ink, fontSize: 30,
-            fontWeight: FontWeight.w900)),
-        const SizedBox(height: 16),
-        Text(formatMoney(asMoney(listing['price'])),
-          style: const TextStyle(color: Palette.green, fontSize: 27,
-            fontWeight: FontWeight.w900)),
-        const SizedBox(height: 25),
-        Card(child: Padding(padding: const EdgeInsets.all(12),
-          child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.storefront_outlined, color: Palette.green),
-              title: Text(listing['shop_name']?.toString() ?? 'Shop',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text('Seller'),
+    bottomNavigationBar: demo
+        ? null
+        : SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 9, 20, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('Request pickup reservation'),
+                  onPressed: () async {
+                    final client = Supabase.instance.client;
+                    if (client.auth.currentUser == null) {
+                      toast(context, 'Sign in first to reserve a product.');
+                      return;
+                    }
+                    final sent = await showModalBottomSheet<bool>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      backgroundColor: Colors.white,
+                      builder: (_) => ReservationRequestSheet(
+                        repo: BazaarData(client),
+                        listing: listing,
+                      ),
+                    );
+                    if (sent == true && context.mounted) {
+                      toast(
+                        context,
+                        'Request sent. The shop must confirm it before pickup.',
+                      );
+                    }
+                  },
+                ),
+              ),
             ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined, color: Palette.green),
-              title: Text(listing['city']?.toString() ?? 'City not specified'),
-              subtitle: const Text('Published location'),
-            ),
-          ]),
-        )),
-        const SizedBox(height: 24),
-        const Card(child: Padding(padding: EdgeInsets.all(18),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.info_outline, color: Palette.green),
-            SizedBox(width: 12),
-            Expanded(child: Text(
-              'A request is not a confirmed order. The shop will verify '
-              'availability. Pay cash only when you collect the item; '
-              'YakBazaar does not process online payments.',
-              style: TextStyle(color: Palette.ink, height: 1.5),
-            )),
-          ]),
-        )),
-        const SizedBox(height: 12),
-        SizedBox(width: double.infinity, child: FilledButton.icon(
-          icon: const Icon(Icons.event_available_outlined),
-          label: const Text('Request pickup reservation'),
-          onPressed: () async {
-            final client = Supabase.instance.client;
-            if (client.auth.currentUser == null) {
-              toast(context, 'Sign in first to reserve a product.');
-              return;
-            }
-            final sent = await showModalBottomSheet<bool>(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              backgroundColor: Colors.white,
-              builder: (_) => ReservationRequestSheet(
-                repo: BazaarData(client), listing: listing),
+          ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: LayoutBuilder(builder: (context, bounds) {
+            final wide = bounds.maxWidth >= 760;
+            final photo = AspectRatio(
+              aspectRatio: 1,
+              child: _listingPhoto(listing, demo: demo, radius: 20, fit: BoxFit.contain),
             );
-            if (sent == true && context.mounted) {
-              toast(context, 'Request sent. The shop must confirm it before pickup.');
-            }
-          },
-        )),
-        const SizedBox(height: 8),
-        Center(child: TextButton.icon(
-          onPressed: () {
-            if (Supabase.instance.client.auth.currentUser == null) {
-              toast(context, 'Sign in to view your reservations.');
-              return;
-            }
-            Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ReservationHistoryScreen(
-                repo: BazaarData(Supabase.instance.client),
-                merchant: false),
-            ));
-          },
-          icon: const Icon(Icons.history),
-          label: const Text('My reservations'),
-        )),
-      ]),
-    ))),
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+              if (demo) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  'Demo product · Sample price · Pickup unavailable',
+                  style: TextStyle(color: Palette.muted),
+                ),
+              ],
+              const SizedBox(height: 22),
+              Text(
+                listing['category']?.toString() ?? 'Local product',
+                style: const TextStyle(
+                  color: Palette.red,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  letterSpacing: .6,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                listing['name']?.toString() ?? 'Product',
+                style: const TextStyle(
+                  color: Palette.ink,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                formatMoney(asMoney(listing['price'])),
+                style: const TextStyle(
+                  color: Palette.green,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 27,
+                ),
+              ),
+              if ((listing['description']?.toString() ?? '')
+                  .trim()
+                  .isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  listing['description'].toString(),
+                  style: const TextStyle(color: Palette.muted, height: 1.5),
+                ),
+              ],
+              const SizedBox(height: 22),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(
+                          Icons.storefront_outlined,
+                          color: Palette.green,
+                        ),
+                        title: Text(
+                          listing['shop_name']?.toString() ?? 'Shop',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Text(
+                          demo ? 'Sample shop' : 'Published by this shop',
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.location_on_outlined,
+                          color: Palette.green,
+                        ),
+                        title: Text(
+                          listing['city']?.toString() ?? 'City not specified',
+                        ),
+                        subtitle: Text(
+                          demo ? 'Sample location' : 'Pickup city',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              if (!demo)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline, color: Palette.green),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'A request is not a confirmed order. The shop will verify '
+                            'availability. Pay cash only when you collect the item; '
+                            'YakBazaar does not process online payments.',
+                            style: TextStyle(color: Palette.ink, height: 1.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              if (!demo)
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      if (Supabase.instance.client.auth.currentUser == null) {
+                        toast(context, 'Sign in to view your reservations.');
+                        return;
+                      }
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ReservationHistoryScreen(
+                            repo: BazaarData(Supabase.instance.client),
+                            merchant: false,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.history),
+                    label: const Text('My reservations'),
+                  ),
+                ),
+              ],
+            );
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                if (wide)
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: photo),
+                    const SizedBox(width: 32),
+                    Expanded(child: details),
+                  ])
+                else ...[photo, details],
+              ],
+            );
+          }),
+        ),
+      ),
+    ),
   );
 }
 
