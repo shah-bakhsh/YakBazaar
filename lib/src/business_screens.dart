@@ -12,6 +12,7 @@ import 'demo_catalog.dart';
 import 'rules.dart';
 import 'reservation_screens.dart';
 import 'product_media.dart';
+import 'photo_input_stub.dart' if (dart.library.js_interop) 'photo_input_web.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:typed_data';
 
@@ -382,15 +383,17 @@ class _ProductEditorState extends State<ProductEditor> {
     super.dispose();
   }
 
-  Future<void> pickPhoto(ImageSource source) async {
+  Future<void> pickPhoto(ImageSource source, {Future<XFile?> Function()? readFile}) async {
     if (picking || saving) return;
     setState(() {
       picking = true;
       photoError = null;
     });
     try {
-      final photo = await (widget.picker ?? ImagePicker()).pickImage(source: source,
-        maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      final photo = readFile != null
+          ? await readFile()
+          : await (widget.picker ?? ImagePicker()).pickImage(source: source,
+              maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       if (photo == null) return;
       final bytes = await photo.readAsBytes();
       if (bytes.isEmpty || bytes.length > maxProductImageBytes) {
@@ -472,18 +475,23 @@ class _ProductEditorState extends State<ProductEditor> {
                 child: Image.memory(pickedBytes!, fit: BoxFit.cover))
             : ProductPhoto(url: imageUrl)),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
+          browserPhotoInput(
+            enabled: !saving && !picking,
+            onSelected: (readFile) => pickPhoto(ImageSource.gallery, readFile: readFile),
+          ) ?? OutlinedButton.icon(
               onPressed: saving || picking ? null : () => pickPhoto(ImageSource.gallery),
               icon: const Icon(Icons.photo_library_outlined),
               label: Text(picking ? 'Opening picker…' : 'Choose product photo')),
             if (defaultTargetPlatform == TargetPlatform.android ||
                 defaultTargetPlatform == TargetPlatform.iOS)
-              OutlinedButton.icon(
+              browserPhotoInput(
+                enabled: !saving && !picking,
+                camera: true,
+                onSelected: (readFile) => pickPhoto(ImageSource.camera, readFile: readFile),
+              ) ?? OutlinedButton.icon(
                 onPressed: saving || picking ? null : () => pickPhoto(ImageSource.camera),
                 icon: const Icon(Icons.photo_camera_outlined),
                 label: const Text('Take photo')),
-          ]),
           if (photoError != null)
             Semantics(liveRegion: true, child: Text(photoError!,
               style: TextStyle(color: Theme.of(context).colorScheme.error))),
